@@ -13,11 +13,21 @@ import { confirmAction } from './components/confirm-modal.js';
 import { formatDate, todayLocal } from './utils/date-format.js';
 import { printReceipt } from './components/receipt.js';
 import { getBusinessSettings } from './services/settings-service.js';
+import { setupWeightInputs } from './utils/weight-input.js';
 
 let buyerSearchWidget, warehouseSearchWidget, varietySearchWidget;
 
 
 let KG_PER_MAUND = 40; // fallback until Business Settings loads
+
+// Weight is typed as Maund + KG; this keeps the hidden total-KG field (saleWeight) in sync.
+const weightInputs = setupWeightInputs({
+    maundId: 'saleWeightMaund',
+    kgId: 'saleWeightKgPart',
+    totalId: 'saleWeight',
+    hintId: 'saleWeightHint',
+    getKgPerMaund: () => KG_PER_MAUND
+});
 
 await initLayout('sales');
 
@@ -378,6 +388,7 @@ async function openAddModal() {
 
     document.getElementById('saleDate').value = todayLocal();
     document.getElementById('saleInvoiceNo').value = await generateSaleInvoiceNumber();
+    weightInputs.refresh();
     updateCalculationPreview();
 
     modalOverlay.classList.add('open');
@@ -395,7 +406,7 @@ async function openEditModal(id) {
     document.getElementById('saleBuyer').value = sale.buyer_id;
     document.getElementById('saleWarehouse').value = sale.warehouse_id;
     document.getElementById('saleVariety').value = sale.paddy_variety_id;
-    document.getElementById('saleWeight').value = sale.weight_kg;
+    weightInputs.setTotalKg(sale.weight_kg);
     document.getElementById('saleSellingPrice').value = sale.selling_price_per_maund;
     document.getElementById('saleTransport').value = sale.transport_cost;
     document.getElementById('saleLabour').value = sale.labour_cost;
@@ -459,6 +470,7 @@ function closeModal() {
     saleForm.reset();
     editingSaleId = null;
 }
+
 // ---------- Form submit ----------
 async function handleFormSubmit(e) {
     e.preventDefault();
@@ -646,6 +658,4 @@ loadSales(urlSearchTerm);
 
 if (urlParams.get('action') === 'add') {
     openAddModal();
-            }
-
-
+}
