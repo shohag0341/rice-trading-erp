@@ -47,3 +47,22 @@ export function formatDateTime(dateInput) {
     return `${formatDate(dateInput)}, ${time}`;
 }
 
+/**
+ * Returns a date as 'YYYY-MM-DD' using the device's LOCAL calendar date.
+ * (Date.toISOString() uses UTC, which in Bangladesh (UTC+6) gives the previous
+ * day between 12:00 AM and 6:00 AM - this helper avoids that.)
+ * @param {Date|string|number} [dateInput] defaults to now
+ * @returns {string}
+ */
+export function toLocalISODate(dateInput = new Date()) {
+    const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+}
+
+/** Today's local date as 'YYYY-MM-DD'. */
+export function todayLocal() {
+    return toLocalISODate(new Date());
+}
