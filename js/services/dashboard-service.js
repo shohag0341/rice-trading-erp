@@ -2,12 +2,10 @@
 import { supabase } from './supabase-client.js';
 import { getAverageCostPerMaund } from './sale-service.js';
 import { getInventoryLossesForPeriod, getInventoryGainsForPeriod } from './inventory-service.js';
-
-
-
+import { todayLocal, toLocalISODate } from '../utils/date-format.js';
 
 export async function getTodaySummary() {
-    const today = new Date().toISOString().split('T')[0];
+    const today = todayLocal();
 
     const [purchaseRes, salesRes, todaysLoss, todaysGain] = await Promise.all([
         supabase.from('daily_purchase_summary').select('*').eq('purchase_date', today).maybeSingle(),
@@ -26,11 +24,6 @@ export async function getTodaySummary() {
         sales
     };
 }
-
-
-
-
-
 
 export async function getCashBalance() {
     const { data, error } = await supabase.from('cash_flow_summary').select('*').maybeSingle();
@@ -63,13 +56,13 @@ export async function getTrendData(granularity = 'monthly') {
     if (granularity === 'weekly') {
         const d = new Date(today);
         d.setDate(d.getDate() - 7 * 11); // last 12 weeks
-        startDate = d.toISOString().split('T')[0];
+        startDate = toLocalISODate(d);
     } else if (granularity === 'monthly') {
         const d = new Date(today.getFullYear(), today.getMonth() - 11, 1); // last 12 months
-        startDate = d.toISOString().split('T')[0];
+        startDate = toLocalISODate(d);
     } else if (granularity === 'yearly') {
         const d = new Date(today.getFullYear() - 4, 0, 1); // last 5 years
-        startDate = d.toISOString().split('T')[0];
+        startDate = toLocalISODate(d);
     }
     // 'alltime' -> startDate stays null (no lower bound), bucketed by month
 
@@ -96,7 +89,7 @@ export async function getTrendData(granularity = 'monthly') {
         if (granularity === 'weekly') {
             const weekStart = new Date(d);
             weekStart.setDate(d.getDate() - d.getDay()); // Sunday-start week
-            return weekStart.toISOString().split('T')[0];
+            return toLocalISODate(weekStart);
         }
         if (granularity === 'yearly') {
             return `${d.getFullYear()}`;
@@ -139,7 +132,6 @@ export async function getWarehouseUtilization() {
     if (error) throw error;
     return data;
 }
-
 
 // ---------- Total value of all current stock (quantity × avg cost, per warehouse+variety) ----------
 // kgPerMaund: the business's real KG-per-Maund conversion factor (from Business Settings).
