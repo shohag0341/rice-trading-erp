@@ -6,7 +6,7 @@ import {
 } from './services/inventory-service.js';
 import { getWarehousesForDropdown, getPaddyVarietiesForDropdown } from './services/purchase-service.js';
 import { makeSearchable } from './components/searchable-select.js';
-import { formatDate, formatDateTime } from './utils/date-format.js';
+import { formatDate, formatDateTime, todayLocal } from './utils/date-format.js';
 import { getBusinessSettings } from './services/settings-service.js';
 
 let KG_PER_MAUND = 40; // fallback until Business Settings loads
@@ -366,7 +366,7 @@ async function loadDamageDropdowns() {
 document.getElementById('addDamageBtn').addEventListener('click', () => {
     damageForm.reset();
     document.querySelector('input[name="adjustmentType"][value="loss"]').checked = true;
-    document.getElementById('damageDate').value = new Date().toISOString().split('T')[0];
+    document.getElementById('damageDate').value = todayLocal();
     document.getElementById('damageStockInfoBox').style.display = 'none';
     document.getElementById('damageWeightWarning').style.display = 'none';
     document.getElementById('gainRefPricePerMaund').value = '';
@@ -456,6 +456,8 @@ async function refreshDamageStockInfo() {
         infoBox.innerHTML = 'Could not check stock.';
     }
 }
+
+
 
 function autoFillEstimatedValue() {
     // Gain: Estimated Value always starts at ৳0 (a conscious choice, not an
