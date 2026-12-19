@@ -2,7 +2,7 @@ import { initLayout, getCurrentProfile } from './layout.js';
 import { getAllExpenses, createExpense, updateExpense, deleteExpense } from './services/expense-service.js';
 import { getWarehousesForDropdown } from './services/purchase-service.js';
 import { confirmAction } from './components/confirm-modal.js';
-import { formatDate } from './utils/date-format.js';
+import { formatDate, todayLocal } from './utils/date-format.js';
 
 await initLayout('expenses');
 
@@ -94,7 +94,7 @@ function openAddModal() {
     editingExpenseId = null;
     modalTitle.textContent = 'Add Expense';
     expenseForm.reset();
-    document.getElementById('expenseDate').value = new Date().toISOString().split('T')[0];
+    document.getElementById('expenseDate').value = todayLocal();
     modalOverlay.classList.add('open');
 }
 
