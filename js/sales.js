@@ -59,6 +59,8 @@ function showToast(message, type = 'success') {
 }
 
 const fmt = (num) => new Intl.NumberFormat('en-BD', { maximumFractionDigits: 2 }).format(num || 0);
+// Maund quantities show up to 3 decimals (1 KG = 0.025 Maund, so 3 decimals is always exact: 445 KG = 11.125 Maund)
+const fmtMaund = (num) => new Intl.NumberFormat('en-BD', { maximumFractionDigits: 3 }).format(num || 0);
 
 function paymentBadgeClass(status) {
     return { paid: 'payment-badge-paid', partial: 'payment-badge-partial', due: 'payment-badge-due' }[status] || '';
@@ -215,7 +217,7 @@ async function refreshStockAndCost() {
         const stockKg = currentAvailableStock * KG_PER_MAUND;
         stockInfoBox.innerHTML = `
             <i class="fa-solid fa-boxes-stacked"></i>
-            Available Stock: <strong style="color:${stockColor};">${fmt(currentAvailableStock)} Maund</strong> <span style="color:var(--text-secondary);">(${fmt(stockKg)} KG)</span>
+            Available Stock: <strong style="color:${stockColor};">${fmtMaund(currentAvailableStock)} Maund</strong> <span style="color:var(--text-secondary);">(${fmt(stockKg)} KG)</span>
             &nbsp;|&nbsp; Avg. Purchase Cost: <strong>৳${fmt(currentAvgCost)}/Maund</strong>
         `;
 
@@ -254,7 +256,7 @@ function updateCalculationPreview() {
 
     
 
-    document.getElementById('calcMaund').textContent = fmt(maund) + ' Maund';
+    document.getElementById('calcMaund').textContent = fmtMaund(maund) + ' Maund';
     document.getElementById('calcGross').textContent = '৳' + fmt(grossAmount);
     document.getElementById('calcCost').textContent = '৳' + fmt(costOfGoods);
     document.getElementById('calcNetAmount').textContent = '৳' + fmt(netAmount);
@@ -273,7 +275,7 @@ function updateCalculationPreview() {
 
     if (effectiveAvailableForPreview >= 0 && maund > effectiveAvailableForPreview) {
         weightWarning.style.display = 'block';
-        weightWarning.textContent = `Cannot save: selling ${fmt(maund)} Maund but only ${fmt(effectiveAvailableForPreview)} Maund available in stock.`;
+        weightWarning.textContent = `Cannot save: selling ${fmtMaund(maund)} Maund but only ${fmtMaund(effectiveAvailableForPreview)} Maund available in stock.`;
     } else {
         weightWarning.style.display = 'none';
     }
@@ -334,7 +336,7 @@ function renderTable(sales) {
             <td>${formatDate(s.sale_date)}</td>
             <td>${s.buyers?.name || '-'}</td>
             <td>${s.paddy_varieties?.name || '-'}</td>
-            <td>${fmt(s.maund)} Md</td>
+            <td>${fmtMaund(s.maund)} Md</td>
             <td>৳${fmt(s.net_amount)}</td>
             <td style="color:${profitColor}; font-weight:700;">৳${fmt(s.net_profit)}</td>
             <td><span class="badge ${paymentBadgeClass(s.payment_status)}">${s.payment_status}</span></td>
@@ -455,7 +457,7 @@ async function showStoredStockInfo(warehouseId, varietyId) {
 
         stockInfoBox.innerHTML = `
             <i class="fa-solid fa-boxes-stacked"></i>
-            Available Stock now: <strong>${fmt(currentAvailableStock)} Maund</strong> <span style="color:var(--text-secondary);">(${fmt(stockKg)} KG)</span>
+            Available Stock now: <strong>${fmtMaund(currentAvailableStock)} Maund</strong> <span style="color:var(--text-secondary);">(${fmt(stockKg)} KG)</span>
             &nbsp;|&nbsp; Cost recorded for this sale: <strong>৳${fmt(currentAvgCost)}/Maund</strong>
         `;
     } catch (err) {
@@ -470,6 +472,7 @@ function closeModal() {
     saleForm.reset();
     editingSaleId = null;
 }
+
 
 // ---------- Form submit ----------
 async function handleFormSubmit(e) {
@@ -530,7 +533,7 @@ async function handleFormSubmit(e) {
 
     if (saleData.weight_kg > effectiveAvailableKg + 0.01) {
         showToast(
-            `Cannot sell ${fmt(saleData.weight_kg / KG_PER_MAUND)} Md — only ${fmt(effectiveAvailableKg / KG_PER_MAUND)} Md available in stock for this warehouse/variety.`,
+            `Cannot sell ${fmtMaund(saleData.weight_kg / KG_PER_MAUND)} Md — only ${fmtMaund(effectiveAvailableKg / KG_PER_MAUND)} Md available in stock for this warehouse/variety.`,
             'error'
         );
         return;
@@ -658,4 +661,4 @@ loadSales(urlSearchTerm);
 
 if (urlParams.get('action') === 'add') {
     openAddModal();
-}
+            }
