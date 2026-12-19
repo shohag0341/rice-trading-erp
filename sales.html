@@ -115,10 +115,19 @@
                 <div id="stockInfoBox" style="display:none; background:rgba(37,99,235,0.08); border:1px solid rgba(37,99,235,0.2); border-radius:var(--radius-sm); padding:10px 14px; font-size:12px; color:var(--text-primary); margin-bottom:14px;"></div>
 
                 <div class="section-divider">Quantity & Price</div>
-                <div class="form-group-modal">
-                    <label for="saleWeight">Weight (KG) *</label>
-                    <input type="number" id="saleWeight" step="0.01" min="0" required>
+                <div class="form-row">
+                    <div class="form-group-modal">
+                        <label for="saleWeightMaund">Maund (মণ) *</label>
+                        <input type="number" id="saleWeightMaund" step="any" min="0" inputmode="decimal" placeholder="0">
+                    </div>
+                    <div class="form-group-modal">
+                        <label for="saleWeightKgPart">KG (কেজি)</label>
+                        <input type="number" id="saleWeightKgPart" step="any" min="0" inputmode="decimal" placeholder="0">
+                    </div>
                 </div>
+                <!-- Total weight in KG (filled automatically from Maund + KG above; the rest of the app reads this field) -->
+                <input type="number" id="saleWeight" step="0.01" min="0" style="display:none;" tabindex="-1" aria-hidden="true">
+                <div id="saleWeightHint" style="font-size:12px; font-weight:600; color:var(--text-secondary); margin:-6px 0 12px;">মোট ওজন: 0 KG</div>
                 <div id="weightWarning" style="display:none; color:var(--color-danger); font-size:12px; margin:-8px 0 12px; font-weight:600;"></div>
 
                 <div class="form-group-modal">
