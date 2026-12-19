@@ -14,22 +14,28 @@ export async function getAnalyticsSummary(startDate, endDate, varietyId = null) 
     let lossQuery = supabase.from('damaged_stock').select('estimated_loss, paddy_variety_id')
         .eq('adjustment_type', 'loss')
         .gte('damage_date', startDate).lte('damage_date', endDate);
+    let gainQuery = supabase.from('damaged_stock').select('estimated_loss, paddy_variety_id')
+        .eq('adjustment_type', 'gain')
+        .gte('damage_date', startDate).lte('damage_date', endDate);
 
     if (varietyId) {
         purchaseQuery = purchaseQuery.eq('paddy_variety_id', varietyId);
         salesQuery = salesQuery.eq('paddy_variety_id', varietyId);
         lossQuery = lossQuery.eq('paddy_variety_id', varietyId);
+        gainQuery = gainQuery.eq('paddy_variety_id', varietyId);
     }
 
-    const [purchasesRes, salesRes, lossesRes] = await Promise.all([purchaseQuery, salesQuery, lossQuery]);
+    const [purchasesRes, salesRes, lossesRes, gainsRes] = await Promise.all([purchaseQuery, salesQuery, lossQuery, gainQuery]);
 
     if (purchasesRes.error) throw purchasesRes.error;
     if (salesRes.error) throw salesRes.error;
     if (lossesRes.error) throw lossesRes.error;
+    if (gainsRes.error) throw gainsRes.error;
 
     const purchases = purchasesRes.data;
     const sales = salesRes.data;
     const totalInventoryLoss = lossesRes.data.reduce((s, l) => s + Number(l.estimated_loss || 0), 0);
+    const totalInventoryGain = gainsRes.data.reduce((s, g) => s + Number(g.estimated_loss || 0), 0);
 
     const totalPurchaseMaund = purchases.reduce((s, p) => s + Number(p.maund), 0);
     const totalPurchaseAmount = purchases.reduce((s, p) => s + Number(p.gross_amount), 0);
@@ -39,7 +45,8 @@ export async function getAnalyticsSummary(startDate, endDate, varietyId = null) 
     const totalSalesAmount = sales.reduce((s, x) => s + Number(x.gross_amount), 0);
     const avgSellingPrice = totalSalesMaund > 0 ? totalSalesAmount / totalSalesMaund : 0;
 
-    const totalProfit = sales.reduce((s, x) => s + Number(x.net_profit), 0) - totalInventoryLoss;
+    // A Loss reduces profit, a Gain adds to profit - same treatment as Dashboard, Reports and P&L.
+    const totalProfit = sales.reduce((s, x) => s + Number(x.net_profit), 0) - totalInventoryLoss + totalInventoryGain;
     const profitPerMaund = totalSalesMaund > 0 ? totalProfit / totalSalesMaund : 0;
 
     // Simple inventory turnover: how much of what was purchased has been sold (in this period)
@@ -47,7 +54,7 @@ export async function getAnalyticsSummary(startDate, endDate, varietyId = null) 
 
     return {
         avgPurchasePrice, avgSellingPrice, profitPerMaund,
-        totalPurchaseMaund, totalSalesMaund, inventoryTurnover, totalProfit, totalInventoryLoss
+        totalPurchaseMaund, totalSalesMaund, inventoryTurnover, totalProfit, totalInventoryLoss, totalInventoryGain
     };
 }
 
@@ -116,7 +123,7 @@ export async function getTopVarieties(limit = 5) {
 // ---------- Variety-wise breakdown, filtered by date range ----------
 
     export async function getVarietyBreakdown(startDate, endDate) {
-    const [purchasesRes, salesRes, varietiesRes, lossesRes] = await Promise.all([
+    const [purchasesRes, salesRes, varietiesRes, lossesRes, gainsRes] = await Promise.all([
         supabase.from('purchases')
             .select('paddy_variety_id, maund, price_per_maund, gross_amount, paddy_varieties(name)')
             .gte('purchase_date', startDate).lte('purchase_date', endDate),
@@ -126,6 +133,9 @@ export async function getTopVarieties(limit = 5) {
         supabase.from('paddy_varieties').select('id, name').eq('is_active', true),
         supabase.from('damaged_stock').select('paddy_variety_id, estimated_loss')
             .eq('adjustment_type', 'loss')
+            .gte('damage_date', startDate).lte('damage_date', endDate),
+        supabase.from('damaged_stock').select('paddy_variety_id, estimated_loss')
+            .eq('adjustment_type', 'gain')
             .gte('damage_date', startDate).lte('damage_date', endDate)
     ]);
 
@@ -133,11 +143,13 @@ export async function getTopVarieties(limit = 5) {
     if (salesRes.error) throw salesRes.error;
     if (varietiesRes.error) throw varietiesRes.error;
     if (lossesRes.error) throw lossesRes.error;
+    if (gainsRes.error) throw gainsRes.error;
 
     const purchases = purchasesRes.data;
     const sales = salesRes.data;
     const varieties = varietiesRes.data;
     const losses = lossesRes.data;
+    const gains = gainsRes.data;
 
     // Build a breakdown per variety
     const breakdown = varieties.map(v => {
@@ -146,6 +158,9 @@ export async function getTopVarieties(limit = 5) {
         const varietyLoss = losses
             .filter(l => l.paddy_variety_id === v.id)
             .reduce((s, l) => s + Number(l.estimated_loss || 0), 0);
+        const varietyGain = gains
+            .filter(g => g.paddy_variety_id === v.id)
+            .reduce((s, g) => s + Number(g.estimated_loss || 0), 0);
 
         const purchaseMaund = varietyPurchases.reduce((s, p) => s + Number(p.maund), 0);
         const purchaseAmount = varietyPurchases.reduce((s, p) => s + Number(p.gross_amount), 0);
@@ -155,7 +170,7 @@ export async function getTopVarieties(limit = 5) {
         const salesAmount = varietySales.reduce((s, x) => s + Number(x.gross_amount), 0);
         const avgSellingPrice = salesMaund > 0 ? salesAmount / salesMaund : 0;
 
-        const totalProfit = varietySales.reduce((s, x) => s + Number(x.net_profit), 0) - varietyLoss;
+        const totalProfit = varietySales.reduce((s, x) => s + Number(x.net_profit), 0) - varietyLoss + varietyGain;
         const profitPerMaund = salesMaund > 0 ? totalProfit / salesMaund : 0;
 
         return {
