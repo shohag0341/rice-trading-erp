@@ -1,5 +1,6 @@
 // Handles all database operations for purchases
 import { supabase } from './supabase-client.js';
+import { todayLocal } from '../utils/date-format.js';
 
 // ---------- Dropdown data ----------
 export async function getFarmersForDropdown() {
@@ -91,9 +92,6 @@ export async function updatePurchase(id, purchaseData) {
     return data;
 }
 
-
-
-    
 export async function deletePurchase(id) {
     // 1. Delete the linked stock_movements entry first (reverses the stock addition)
     const { error: movementError } = await supabase
@@ -129,24 +127,22 @@ export async function addFarmerPayment(paymentData, userId) {
 }
 
 // ---------- Invoice number generator ----------
+// Uses the device's LOCAL date (not UTC) so the invoice date part and the
+// "how many purchases today" count are right even between 12 AM and 6 AM.
 export async function generateInvoiceNumber() {
-    const today = new Date();
-    const datePart = today.toISOString().slice(0, 10).replace(/-/g, '');
+    const todayStr = todayLocal();
+    const datePart = todayStr.replace(/-/g, '');
 
     const { count, error } = await supabase
         .from('purchases')
         .select('*', { count: 'exact', head: true })
-        .eq('purchase_date', today.toISOString().split('T')[0]);
+        .eq('purchase_date', todayStr);
 
     if (error) throw error;
 
     const sequence = String((count || 0) + 1).padStart(3, '0');
     return `PUR-${datePart}-${sequence}`;
 }
-
-
-
-
 
 export async function createPaddyVariety(name) {
     const { data, error } = await supabase
@@ -158,9 +154,6 @@ export async function createPaddyVariety(name) {
     if (error) throw error;
     return data;
 }
-
-
-
 
 export async function getAllPaddyVarietiesIncludingInactive() {
     const { data, error } = await supabase
