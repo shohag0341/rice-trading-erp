@@ -10,7 +10,7 @@ import {
 } from './services/purchase-service.js';
 import { makeSearchable } from './components/searchable-select.js';
 import { confirmAction } from './components/confirm-modal.js';
-import { formatDate } from './utils/date-format.js';
+import { formatDate, todayLocal } from './utils/date-format.js';
 import { printReceipt } from './components/receipt.js';
 import { getBusinessSettings } from './services/settings-service.js';
 
@@ -376,7 +376,7 @@ async function openAddModal() {
     document.getElementById('stockInfoBox').style.display = 'none';
     document.getElementById('weightWarning').style.display = 'none';
 
-    document.getElementById('saleDate').value = new Date().toISOString().split('T')[0];
+    document.getElementById('saleDate').value = todayLocal();
     document.getElementById('saleInvoiceNo').value = await generateSaleInvoiceNumber();
     updateCalculationPreview();
 
@@ -459,7 +459,6 @@ function closeModal() {
     saleForm.reset();
     editingSaleId = null;
 }
-
 // ---------- Form submit ----------
 async function handleFormSubmit(e) {
     e.preventDefault();
@@ -648,3 +647,5 @@ loadSales(urlSearchTerm);
 if (urlParams.get('action') === 'add') {
     openAddModal();
             }
+
+
