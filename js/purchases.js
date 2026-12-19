@@ -7,7 +7,7 @@ import {
 } from './services/purchase-service.js';
 import { makeSearchable } from './components/searchable-select.js';
 import { confirmAction } from './components/confirm-modal.js';
-import { formatDate } from './utils/date-format.js';
+import { formatDate, todayLocal } from './utils/date-format.js';
 import { printReceipt } from './components/receipt.js';
 import { getBusinessSettings } from './services/settings-service.js';
 import { getStockForWarehouseVariety } from './services/inventory-service.js';
@@ -293,7 +293,7 @@ async function openAddModal() {
     warehouseSearchWidget?.refresh();
     varietySearchWidget?.refresh();
 
-    document.getElementById('purchaseDate').value = new Date().toISOString().split('T')[0];
+    document.getElementById('purchaseDate').value = todayLocal();
     document.getElementById('purchaseInvoiceNo').value = await generateInvoiceNumber();
     updateCalculationPreview();
 
