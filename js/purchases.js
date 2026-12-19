@@ -56,6 +56,8 @@ function showToast(message, type = 'success') {
 }
 
 const fmt = (num) => new Intl.NumberFormat('en-BD', { maximumFractionDigits: 2 }).format(num || 0);
+// Maund quantities show up to 3 decimals (1 KG = 0.025 Maund, so 3 decimals is always exact: 445 KG = 11.125 Maund)
+const fmtMaund = (num) => new Intl.NumberFormat('en-BD', { maximumFractionDigits: 3 }).format(num || 0);
 
 function paymentBadgeClass(status) {
     return { paid: 'payment-badge-paid', partial: 'payment-badge-partial', due: 'payment-badge-due' }[status] || '';
@@ -203,7 +205,7 @@ function updateCalculationPreview() {
 
     
 
-    document.getElementById('calcMaund').textContent = fmt(maund) + ' Maund';
+    document.getElementById('calcMaund').textContent = fmtMaund(maund) + ' Maund';
     document.getElementById('calcGross').textContent = '৳' + fmt(grossAmount);
     document.getElementById('calcNetCost').textContent = '৳' + fmt(netCost);
     document.getElementById('calcDue').textContent = '৳' + fmt(due > 0 ? due : 0);
@@ -275,7 +277,7 @@ function renderTable(purchases) {
             <td>${formatDate(p.purchase_date)}</td>
             <td>${p.farmers?.name || '-'}</td>
             <td>${p.paddy_varieties?.name || '-'}</td>
-            <td>${fmt(p.maund)} Md</td>
+            <td>${fmtMaund(p.maund)} Md</td>
             <td>৳${fmt(p.net_cost)}</td>
             <td><span class="badge ${paymentBadgeClass(p.payment_status)}">${p.payment_status}</span></td>
             <td>
@@ -437,7 +439,7 @@ async function handleDelete(id) {
 
         if (stockAfterDelete < -0.01) {
             showToast(
-                `Cannot delete: this paddy has already been sold or used elsewhere. Current stock for this warehouse/variety is only ${fmt(Number(stock.current_weight_kg) / KG_PER_MAUND)} Md, not enough to remove this purchase's ${fmt(purchase.weight_kg / KG_PER_MAUND)} Md.`,
+                `Cannot delete: this paddy has already been sold or used elsewhere. Current stock for this warehouse/variety is only ${fmtMaund(Number(stock.current_weight_kg) / KG_PER_MAUND)} Md, not enough to remove this purchase's ${fmtMaund(purchase.weight_kg / KG_PER_MAUND)} Md.`,
                 'error'
             );
             return;
@@ -472,8 +474,7 @@ async function handlePrintReceipt(id) {
         const due = Number(purchase.gross_amount) - Number(purchase.amount_paid);
 
 
-
-        printReceipt({
+    printReceipt({
             businessName: business?.business_name || 'Rice Trading ERP Pro',
             businessAddress: business?.address || '',
             businessPhone: business?.phone || '',
