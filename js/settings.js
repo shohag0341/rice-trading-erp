@@ -4,7 +4,7 @@ import {
     getAllUsers, updateUserRole, toggleUserActiveStatus
 } from './services/settings-service.js';
 import { confirmAction } from './components/confirm-modal.js';
-import { formatDate } from './utils/date-format.js';
+import { formatDate, todayLocal } from './utils/date-format.js';
 import { getBackupData } from './services/backup-service.js';
 
 const currentUserProfile = await initLayout('settings');
@@ -290,7 +290,7 @@ document.getElementById('downloadBackupBtn').addEventListener('click', async () 
         const data = await getBackupData();
         const wb = buildBackupWorkbook(data);
 
-        const dateStamp = new Date().toISOString().split('T')[0];
+        const dateStamp = todayLocal();
         XLSX.writeFile(wb, `rice-erp-backup-${dateStamp}.xlsx`);
 
         showToast('Backup downloaded successfully.');
