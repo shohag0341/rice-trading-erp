@@ -3,7 +3,7 @@ import { getAllCashAdjustments, createCashAdjustment, deleteCashAdjustment } fro
 import { getCashBookLedger } from './services/cashbook-service.js';
 import { getDateRange } from './services/report-service.js';
 import { confirmAction } from './components/confirm-modal.js';
-import { formatDate } from './utils/date-format.js';
+import { formatDate, todayLocal } from './utils/date-format.js';
 
 await initLayout('cash-adjustments');
 
@@ -107,7 +107,7 @@ function renderTable(adjustments) {
 
 function openAddModal() {
     adjustmentForm.reset();
-    document.getElementById('adjustmentDate').value = new Date().toISOString().split('T')[0];
+    document.getElementById('adjustmentDate').value = todayLocal();
     toggleCategoryVisibility();
     modalOverlay.classList.add('open');
 }
