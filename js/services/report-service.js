@@ -1,16 +1,12 @@
 // Handles fetching filtered report data for Purchases, Sales, Expenses, Profit
 import { supabase } from './supabase-client.js';
 import { getInventoryLossesForPeriod, getInventoryGainsForPeriod, getFreeGainMemoValueForPeriod } from './inventory-service.js';
-
-
-
+import { toLocalISODate } from '../utils/date-format.js';
 
 export async function getPurchaseReport(startDate, endDate) {
     const { data, error } = await supabase
         .from('purchases')
         .select('*, farmers(id, name, village), warehouses(name), paddy_varieties(name)')
-
-        
         .gte('purchase_date', startDate)
         .lte('purchase_date', endDate)
         .order('purchase_date', { ascending: false });
@@ -23,11 +19,6 @@ export async function getSalesReport(startDate, endDate) {
     const { data, error } = await supabase
         .from('sales')
         .select('*, buyers(id, name, buyer_type), warehouses(name), paddy_varieties(name)')
-
-
-
-
-        
         .gte('sale_date', startDate)
         .lte('sale_date', endDate)
         .order('sale_date', { ascending: false });
@@ -85,12 +76,12 @@ export async function getProfitReport(startDate, endDate) {
     return { sales, expenses, totalRevenue, totalCogs, totalExpenses, totalInventoryLoss, totalInventoryGain, freeGainMemoValue, grossProfit, netProfit };
 }
 
-
-
-// Utility: get ISO date string ranges for quick filters
+// Utility: get ISO date string ranges for quick filters.
+// Uses the device's LOCAL calendar date (not UTC), so "today", "this month"
+// and "this year" are correct in Bangladesh even between 12 AM and 6 AM.
 export function getDateRange(rangeType) {
     const today = new Date();
-    const format = (d) => d.toISOString().split('T')[0];
+    const format = (d) => toLocalISODate(d);
 
     switch (rangeType) {
         case 'today':
@@ -116,9 +107,6 @@ export function getDateRange(rangeType) {
             return { start: format(today), end: format(today) };
     }
 }
-
-
-
 
 // ---------- Combined Cost Report (Purchase + Sales operational costs, kept separate) ----------
 export async function getCombinedCostReport(startDate, endDate) {
