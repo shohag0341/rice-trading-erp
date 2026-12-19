@@ -11,12 +11,22 @@ import { formatDate, todayLocal } from './utils/date-format.js';
 import { printReceipt } from './components/receipt.js';
 import { getBusinessSettings } from './services/settings-service.js';
 import { getStockForWarehouseVariety } from './services/inventory-service.js';
+import { setupWeightInputs } from './utils/weight-input.js';
 
 let farmerSearchWidget, warehouseSearchWidget, varietySearchWidget;
 
 
 
 let KG_PER_MAUND = 40; // fallback until Business Settings loads
+
+// Weight is typed as Maund + KG; this keeps the hidden total-KG field (purchaseWeight) in sync.
+const weightInputs = setupWeightInputs({
+    maundId: 'purchaseWeightMaund',
+    kgId: 'purchaseWeightKgPart',
+    totalId: 'purchaseWeight',
+    hintId: 'purchaseWeightHint',
+    getKgPerMaund: () => KG_PER_MAUND
+});
 
 await initLayout('purchases');
 
@@ -295,6 +305,7 @@ async function openAddModal() {
 
     document.getElementById('purchaseDate').value = todayLocal();
     document.getElementById('purchaseInvoiceNo').value = await generateInvoiceNumber();
+    weightInputs.refresh();
     updateCalculationPreview();
 
     modalOverlay.classList.add('open');
@@ -317,7 +328,7 @@ function openEditModal(id) {
     varietySearchWidget?.refresh();
 
     
-    document.getElementById('purchaseWeight').value = purchase.weight_kg;
+    weightInputs.setTotalKg(purchase.weight_kg);
     document.getElementById('purchaseMoisture').value = purchase.moisture_percent || '';
     document.getElementById('purchasePrice').value = purchase.price_per_maund;
     document.getElementById('purchaseTransport').value = purchase.transport_cost;
@@ -461,7 +472,8 @@ async function handlePrintReceipt(id) {
         const due = Number(purchase.gross_amount) - Number(purchase.amount_paid);
 
 
-    printReceipt({
+
+        printReceipt({
             businessName: business?.business_name || 'Rice Trading ERP Pro',
             businessAddress: business?.address || '',
             businessPhone: business?.phone || '',
