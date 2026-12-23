@@ -25,23 +25,6 @@
     .mini-trend-label { font-size: 12.5px; font-weight: 600; color: var(--text-secondary); }
     .mini-trend-total { margin-left: auto; font-size: 13px; font-weight: 700; color: var(--text-primary); }
 
-    /* Farmer advance (অগ্রিম) pop-up */
-    .adv-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
-    .adv-overlay.open { display: flex; }
-    .adv-box { background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-lg); width: 100%; max-width: 520px; max-height: 85vh; display: flex; flex-direction: column; box-shadow: var(--shadow-lg); overflow: hidden; }
-    .adv-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 18px; border-bottom: 1px solid var(--border-color); }
-    .adv-title { font-size: 16px; font-weight: 800; color: var(--text-primary); }
-    .adv-sub { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
-    .adv-close { background: none; border: none; font-size: 18px; color: var(--text-secondary); cursor: pointer; padding: 4px 6px; }
-    .adv-total { display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; background: rgba(13, 148, 136, 0.10); border-bottom: 1px solid var(--border-color); font-size: 13px; font-weight: 700; color: var(--text-primary); }
-    .adv-total strong { font-size: 20px; font-weight: 800; color: #0d9488; }
-    .adv-list { overflow-y: auto; padding: 4px 18px 12px; }
-    .adv-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border-color); text-decoration: none; color: inherit; }
-    .adv-row:last-child { border-bottom: none; }
-    .adv-row-name { font-weight: 700; color: var(--text-primary); }
-    .adv-row-sub { font-size: 11.5px; color: var(--text-secondary); margin-top: 2px; }
-    .adv-row-value { font-weight: 800; color: var(--text-primary); white-space: nowrap; }
-    .adv-empty { text-align: center; padding: 28px 8px; color: var(--text-secondary); font-size: 13px; }
 </style>
 </head>
 <body>
@@ -142,21 +125,6 @@
         </button>
     </div>
     <button type="button" class="fab-btn" id="fabToggle"><i class="fa-solid fa-plus"></i></button>
-</div>
-
-<!-- Farmer advance (অগ্রিম): who holds how much -->
-<div class="adv-overlay" id="advanceOverlay">
-    <div class="adv-box">
-        <div class="adv-head">
-            <div>
-                <div class="adv-title">কৃষকদের কাছে অগ্রিম বাকি</div>
-                <div class="adv-sub" id="advanceModalSub"></div>
-            </div>
-            <button type="button" class="adv-close" id="advanceClose" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
-        </div>
-        <div class="adv-total"><span>মোট অগ্রিম বাকি</span><strong id="advanceTotalValue">৳0</strong></div>
-        <div class="adv-list" id="advanceList"></div>
-    </div>
 </div>
 
 <div class="toast-container" id="toastContainer"></div>
