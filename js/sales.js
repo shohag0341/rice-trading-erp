@@ -252,7 +252,11 @@ function updateCalculationPreview() {
     const netAmount = grossAmount - transport - labour - commission - other;
     const costOfGoods = maund * currentAvgCost;
     const netProfit = netAmount - costOfGoods;
-    const due = grossAmount - amountReceived;
+    // Compare in whole paisa (cents) so floating-point dust can't turn a fully paid
+    // sale into "partial" (e.g. 4.275 x 940 = 4018.5000000000005 in JavaScript).
+    const grossCents = Math.round(grossAmount * 100);
+    const receivedCents = Math.round(amountReceived * 100);
+    const due = (grossCents - receivedCents) / 100;
 
     
 
@@ -287,7 +291,7 @@ function updateCalculationPreview() {
     // (Buyer owes the paddy sale price; transport/labour/commission are business costs)
     const statusSelect = document.getElementById('salePaymentStatus');
     if (amountReceived <= 0) statusSelect.value = 'due';
-    else if (amountReceived >= grossAmount && grossAmount > 0) statusSelect.value = 'paid';
+    else if (receivedCents >= grossCents && grossCents > 0) statusSelect.value = 'paid';
     else statusSelect.value = 'partial';
 
 
@@ -472,9 +476,6 @@ function closeModal() {
     saleForm.reset();
     editingSaleId = null;
 }
-
-
-
 
 // ---------- Form submit ----------
 async function handleFormSubmit(e) {
