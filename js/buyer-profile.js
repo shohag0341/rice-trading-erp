@@ -16,6 +16,8 @@ if (!buyerId) {
 }
 
 const fmt = (num) => new Intl.NumberFormat('en-BD', { maximumFractionDigits: 2 }).format(num || 0);
+// Maund quantities show up to 3 decimals (1 KG = 0.025 Maund, so 3 decimals is always exact: 445 KG = 11.125 Maund)
+const fmtMaund = (num) => new Intl.NumberFormat('en-BD', { maximumFractionDigits: 3 }).format(num || 0);
 
 function showToast(message, type = 'success') {
     const container = document.getElementById('toastContainer');
@@ -112,7 +114,7 @@ function renderSalesHistory(history) {
                             <td><span class="invoice-badge">${s.invoice_no}</span></td>
                             <td>${formatDate(s.sale_date)}</td>
                             <td>${s.paddy_varieties?.name || '-'}</td>
-                            <td>${fmt(s.maund)} Md</td>
+                            <td>${fmtMaund(s.maund)} Md</td>
                             <td>৳${fmt(s.selling_price_per_maund)}</td>
                             <td>৳${fmt(s.gross_amount)}</td>
                             <td>৳${fmt(s.amount_received)}</td>
