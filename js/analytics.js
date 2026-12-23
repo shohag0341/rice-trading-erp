@@ -16,6 +16,8 @@ import { getDateRange } from './services/report-service.js';
 await initLayout('analytics');
 
 const fmt = (num) => new Intl.NumberFormat('en-BD', { maximumFractionDigits: 2 }).format(num || 0);
+// Maund quantities show up to 3 decimals (1 KG = 0.025 Maund, so 3 decimals is always exact: 445 KG = 11.125 Maund)
+const fmtMaund = (num) => new Intl.NumberFormat('en-BD', { maximumFractionDigits: 3 }).format(num || 0);
 
 function showToast(message, type = 'success') {
     const container = document.getElementById('toastContainer');
@@ -155,9 +157,9 @@ async function loadVarietyBreakdown() {
                         ${breakdown.map(b => `
                             <tr>
                                 <td><strong>${b.variety_name}</strong></td>
-                                <td>${fmt(b.purchaseMaund)}</td>
+                                <td>${fmtMaund(b.purchaseMaund)}</td>
                                 <td>${b.avgPurchasePrice > 0 ? '৳' + fmt(b.avgPurchasePrice) : '-'}</td>
-                                <td>${fmt(b.salesMaund)}</td>
+                                <td>${fmtMaund(b.salesMaund)}</td>
                                 <td>${b.avgSellingPrice > 0 ? '৳' + fmt(b.avgSellingPrice) : '-'}</td>
                                 <td style="color:${b.profitPerMaund >= 0 ? 'var(--color-accent)' : 'var(--color-danger)'};">${b.salesMaund > 0 ? '৳' + fmt(b.profitPerMaund) : '-'}</td>
                                 <td style="font-weight:700; color:${b.totalProfit >= 0 ? 'var(--color-accent)' : 'var(--color-danger)'};">${b.salesMaund > 0 ? '৳' + fmt(b.totalProfit) : '-'}</td>
