@@ -3,24 +3,27 @@
 // running balance (Balance Before -> Amount -> Balance After).
 //
 // This mirrors the exact same formula as the cash_flow_summary DB view
-// (Opening Balance + Sales Received - Purchases Paid - Expenses
-//  - Purchase-side costs - Sales-side costs - Cash Out + Cash In),
+// (Opening Balance + Sales Received - Purchases Paid in cash (paid minus the part
+//  settled from a farmer's advance) - Expenses - Purchase-side costs - Sales-side costs
+//  - Cash Out + Cash In - Advances Given + Advances Returned),
 // so the closing balance always agrees with the Dashboard's Cash Balance card.
 import { supabase } from './supabase-client.js';
 import { getBusinessSettings } from './settings-service.js';
 
 // Net cash-balance change contributed by every record dated strictly before `date`.
 async function getBalanceCarriedForward(date) {
-    const [settings, purchases, sales, expenses, cashOut, cashIn] = await Promise.all([
+    const [settings, purchases, sales, expenses, cashOut, cashIn, advances] = await Promise.all([
         getBusinessSettings(),
-        supabase.from('purchases').select('amount_paid, transport_cost, labour_cost, food_cost, other_expenses').lt('purchase_date', date),
+        supabase.from('purchases').select('amount_paid, advance_adjusted, transport_cost, labour_cost, food_cost, other_expenses').lt('purchase_date', date),
         supabase.from('sales').select('amount_received, transport_cost, labour_cost, commission, other_expenses').lt('sale_date', date),
         supabase.from('expenses').select('amount').lt('expense_date', date),
         supabase.from('cash_adjustments').select('amount').eq('adjustment_type', 'cash_out').lt('adjustment_date', date),
         supabase.from('cash_adjustments').select('amount').eq('adjustment_type', 'cash_in').lt('adjustment_date', date),
+        supabase.from('farmer_advances').select('amount, entry_type').lt('entry_date', date),
     ]);
 
     if (purchases.error) throw purchases.error;
+    if (advances.error) throw advances.error;
     if (sales.error) throw sales.error;
     if (expenses.error) throw expenses.error;
     if (cashOut.error) throw cashOut.error;
@@ -28,21 +31,24 @@ async function getBalanceCarriedForward(date) {
 
     const opening = Number(settings.opening_cash_balance) || 0;
     const salesIn = sales.data.reduce((s, x) => s + Number(x.amount_received), 0);
-    const purchaseOut = purchases.data.reduce((s, x) => s + Number(x.amount_paid), 0);
+    // Cash actually paid = amount paid minus the part settled from the farmer's advance
+    // (that money already left the till when the advance was given).
+    const purchaseOut = purchases.data.reduce((s, x) => s + Number(x.amount_paid) - Number(x.advance_adjusted || 0), 0);
+    const advancesNet = advances.data.reduce((s, x) => s + (x.entry_type === 'given' ? Number(x.amount) : -Number(x.amount)), 0);
     const expenseOut = expenses.data.reduce((s, x) => s + Number(x.amount), 0);
     const purchaseSideCosts = purchases.data.reduce((s, x) => s + Number(x.transport_cost) + Number(x.labour_cost) + Number(x.food_cost) + Number(x.other_expenses), 0);
     const salesSideCosts = sales.data.reduce((s, x) => s + Number(x.transport_cost) + Number(x.labour_cost) + Number(x.commission) + Number(x.other_expenses), 0);
     const cashOutTotal = cashOut.data.reduce((s, x) => s + Number(x.amount), 0);
     const cashInTotal = cashIn.data.reduce((s, x) => s + Number(x.amount), 0);
 
-    return opening + salesIn - purchaseOut - expenseOut - purchaseSideCosts - salesSideCosts - cashOutTotal + cashInTotal;
+    return opening + salesIn - purchaseOut - expenseOut - purchaseSideCosts - salesSideCosts - cashOutTotal + cashInTotal - advancesNet;
 }
 
 export async function getCashBookLedger(startDate, endDate) {
-    const [openingBalance, purchases, sales, expenses, adjustments] = await Promise.all([
+    const [openingBalance, purchases, sales, expenses, adjustments, advances] = await Promise.all([
         getBalanceCarriedForward(startDate),
         supabase.from('purchases')
-            .select('purchase_date, created_at, invoice_no, amount_paid, transport_cost, labour_cost, food_cost, other_expenses, farmers(name)')
+            .select('purchase_date, created_at, invoice_no, amount_paid, advance_adjusted, transport_cost, labour_cost, food_cost, other_expenses, farmers(name)')
             .gte('purchase_date', startDate).lte('purchase_date', endDate),
         supabase.from('sales')
             .select('sale_date, created_at, invoice_no, amount_received, transport_cost, labour_cost, commission, other_expenses, buyers(name)')
@@ -53,9 +59,13 @@ export async function getCashBookLedger(startDate, endDate) {
         supabase.from('cash_adjustments')
             .select('adjustment_date, created_at, adjustment_type, amount, reason, category')
             .gte('adjustment_date', startDate).lte('adjustment_date', endDate),
+        supabase.from('farmer_advances')
+            .select('entry_date, created_at, entry_type, amount, remarks, farmers(name)')
+            .gte('entry_date', startDate).lte('entry_date', endDate),
     ]);
 
     if (purchases.error) throw purchases.error;
+    if (advances.error) throw advances.error;
     if (sales.error) throw sales.error;
     if (expenses.error) throw expenses.error;
     if (adjustments.error) throw adjustments.error;
@@ -63,15 +73,17 @@ export async function getCashBookLedger(startDate, endDate) {
     const rows = [];
 
     purchases.data.forEach(p => {
-        // Net cash impact = amount paid to farmer + transport/labour/food/other,
+        // Net cash impact = amount paid to farmer (minus the part settled from the
+        // farmer's advance - that cash left earlier) + transport/labour/food/other,
         // all paid out in cash on the spot.
-        const cashOut = Number(p.amount_paid) + Number(p.transport_cost) + Number(p.labour_cost) + Number(p.food_cost) + Number(p.other_expenses);
+        const advancePart = Number(p.advance_adjusted || 0);
+        const cashOut = Number(p.amount_paid) - advancePart + Number(p.transport_cost) + Number(p.labour_cost) + Number(p.food_cost) + Number(p.other_expenses);
         rows.push({
             date: p.purchase_date,
             created_at: p.created_at,
             type: 'purchase',
             label: 'Purchase',
-            description: `${p.invoice_no || ''} - ${p.farmers?.name || 'Unknown Farmer'}`,
+            description: `${p.invoice_no || ''} - ${p.farmers?.name || 'Unknown Farmer'}${advancePart > 0 ? ` (৳${advancePart} from advance)` : ''}`,
             amount: -cashOut
         });
     });
@@ -98,6 +110,18 @@ export async function getCashBookLedger(startDate, endDate) {
             label: 'Expense',
             description: `${e.category}${e.description ? ' - ' + e.description : ''}`,
             amount: -Number(e.amount)
+        });
+    });
+
+    advances.data.forEach(a => {
+        const given = a.entry_type === 'given';
+        rows.push({
+            date: a.entry_date,
+            created_at: a.created_at,
+            type: given ? 'advance_given' : 'advance_refund',
+            label: given ? 'Advance Given' : 'Advance Returned',
+            description: `${a.farmers?.name || 'Unknown Farmer'}${a.remarks ? ' - ' + a.remarks : ''}`,
+            amount: given ? -Number(a.amount) : Number(a.amount)
         });
     });
 
