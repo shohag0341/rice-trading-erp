@@ -162,3 +162,40 @@ export async function getAdvanceOutstandingList() {
     const total = round2(rows.reduce((sum, r) => sum + r.balance, 0));
     return { rows, total };
 }
+
+// ---------- Advance overview page: every farmer who ever received an advance ----------
+// Returns rows (biggest balance first) with given / returned / adjusted / balance per farmer.
+export async function getAdvanceOverview() {
+    const { data: balances, error } = await supabase
+        .from('farmer_advance_balance')
+        .select('*')
+        .gt('total_given', 0);
+
+    if (error) throw error;
+    if (!balances.length) return [];
+
+    const { data: farmers, error: farmersError } = await supabase
+        .from('farmers')
+        .select('id, name, village, phone')
+        .in('id', balances.map(b => b.farmer_id));
+
+    if (farmersError) throw farmersError;
+
+    const farmerMap = new Map(farmers.map(f => [f.id, f]));
+
+    return balances
+        .map(b => {
+            const f = farmerMap.get(b.farmer_id) || {};
+            return {
+                farmer_id: b.farmer_id,
+                name: f.name || 'Unknown Farmer',
+                village: f.village || '',
+                phone: f.phone || '',
+                total_given: round2(Number(b.total_given)),
+                total_refunded: round2(Number(b.total_refunded)),
+                total_adjusted: round2(Number(b.total_adjusted)),
+                balance: round2(Number(b.balance))
+            };
+        })
+        .sort((a, b) => (b.balance - a.balance) || a.name.localeCompare(b.name));
+}
