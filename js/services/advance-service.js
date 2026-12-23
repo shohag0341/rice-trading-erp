@@ -126,3 +126,39 @@ export async function deleteFarmerAdvanceEntry(id) {
         throw new Error('কোনো সারি মুছা যায়নি — শুধু Admin/Manager মুছতে পারে (permission সমস্যা)।');
     }
 }
+
+// ---------- Dashboard: every farmer who currently holds an advance, with the amount ----------
+// Returns { rows: [{ farmer_id, name, village, phone, balance }], total }, biggest balance first.
+export async function getAdvanceOutstandingList() {
+    const { data: balances, error } = await supabase
+        .from('farmer_advance_balance')
+        .select('farmer_id, balance')
+        .gt('balance', 0);
+
+    if (error) throw error;
+    if (!balances.length) return { rows: [], total: 0 };
+
+    const { data: farmers, error: farmersError } = await supabase
+        .from('farmers')
+        .select('id, name, village, phone')
+        .in('id', balances.map(b => b.farmer_id));
+
+    if (farmersError) throw farmersError;
+
+    const farmerMap = new Map(farmers.map(f => [f.id, f]));
+    const rows = balances
+        .map(b => {
+            const f = farmerMap.get(b.farmer_id) || {};
+            return {
+                farmer_id: b.farmer_id,
+                name: f.name || 'Unknown Farmer',
+                village: f.village || '',
+                phone: f.phone || '',
+                balance: round2(Number(b.balance))
+            };
+        })
+        .sort((a, b) => b.balance - a.balance);
+
+    const total = round2(rows.reduce((sum, r) => sum + r.balance, 0));
+    return { rows, total };
+}
