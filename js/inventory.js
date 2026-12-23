@@ -19,6 +19,8 @@ let damageWarehouseWidget, damageVarietyWidget;
 await initLayout('inventory');
 
 const fmt = (num) => new Intl.NumberFormat('en-BD', { maximumFractionDigits: 2 }).format(num || 0);
+// Maund quantities show up to 3 decimals (1 KG = 0.025 Maund, so 3 decimals is always exact: 445 KG = 11.125 Maund)
+const fmtMaund = (num) => new Intl.NumberFormat('en-BD', { maximumFractionDigits: 3 }).format(num || 0);
 
 let currentDamageAvailableStock = 0;
 let allDamagedRecords = [];
@@ -74,7 +76,7 @@ async function loadCurrentStock() {
             warehouseStocks.map(w => `
                 <div class="stock-card">
                     <div class="stock-card-warehouse">${w.warehouse_name}</div>
-                    <div class="stock-card-total">${fmt(w.total_maund)} Md</div>
+                    <div class="stock-card-total">${fmtMaund(w.total_maund)} Md</div>
                     <div class="stock-card-sub">Total stock</div>
                     ${w.varieties.length ? `
                         <div class="variety-breakdown">
@@ -82,7 +84,7 @@ async function loadCurrentStock() {
                                 <div class="variety-row">
                                     <span>${v.variety_name}</span>
                                     <span style="text-align:right;">
-                                        <strong>${fmt(v.maund)} Md</strong>
+                                        <strong>${fmtMaund(v.maund)} Md</strong>
                                         <div style="font-size:11px; color:var(--text-secondary); font-weight:500;">৳${fmt(v.avg_cost)}/Md</div>
                                     </span>
                                 </div>
@@ -456,8 +458,6 @@ async function refreshDamageStockInfo() {
         infoBox.innerHTML = 'Could not check stock.';
     }
 }
-
-
 
 function autoFillEstimatedValue() {
     // Gain: Estimated Value always starts at ৳0 (a conscious choice, not an
