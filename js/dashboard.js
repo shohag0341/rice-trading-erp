@@ -10,7 +10,8 @@ import { getBusinessSettings } from './services/settings-service.js';
 await initLayout('dashboard');
 
 const fmt = (num) => new Intl.NumberFormat('en-BD').format(Math.round(num || 0));
-const fmtStock = (num) => new Intl.NumberFormat('en-BD', { maximumFractionDigits: 2 }).format(num || 0);
+// Maund quantities show up to 3 decimals (1 KG = 0.025 Maund, so 3 decimals is always exact)
+const fmtStock = (num) => new Intl.NumberFormat('en-BD', { maximumFractionDigits: 3 }).format(num || 0);
 
 async function loadDashboard() {
     try {
@@ -58,13 +59,13 @@ function renderStatCards(today, cash, stockTotal, stockValue) {
             <div class="stat-card-icon bg-blue"><i class="fa-solid fa-cart-shopping"></i></div>
             <div class="stat-card-label">Today's Purchase</div>
             <div class="stat-card-value">৳${fmt(today.purchase.total_net_cost)}</div>
-            <div class="stat-card-sub">${fmt(today.purchase.total_maund)} Maund</div>
+            <div class="stat-card-sub">${fmtStock(today.purchase.total_maund)} Maund</div>
         </div>
         <div class="stat-card" style="cursor:pointer;" onclick="window.location.href='reports.html?type=sales&range=today'">
             <div class="stat-card-icon bg-green"><i class="fa-solid fa-money-bill-trend-up"></i></div>
             <div class="stat-card-label">Today's Sales</div>
             <div class="stat-card-value">৳${fmt(today.sales.total_net_amount)}</div>
-            <div class="stat-card-sub">${fmt(today.sales.total_maund)} Maund</div>
+            <div class="stat-card-sub">${fmtStock(today.sales.total_maund)} Maund</div>
         </div>
         <div class="stat-card" style="cursor:pointer;" onclick="window.location.href='reports.html?type=profit&range=today'">
             <div class="stat-card-icon bg-purple"><i class="fa-solid fa-sack-dollar"></i></div>
@@ -223,7 +224,7 @@ function renderWarehouseList(warehouses) {
         <div class="list-item">
             <div>
                 <div class="list-item-name">${w.warehouse_name}</div>
-                <div class="list-item-sub">${fmt(w.used_maund)} / ${fmt(w.capacity_maund)} Maund</div>
+                <div class="list-item-sub">${fmtStock(w.used_maund)} / ${fmtStock(w.capacity_maund)} Maund</div>
             </div>
             <div class="list-item-value">${w.utilization_percent}%</div>
         </div>
