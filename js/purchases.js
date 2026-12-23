@@ -12,6 +12,7 @@ import { printReceipt } from './components/receipt.js';
 import { getBusinessSettings } from './services/settings-service.js';
 import { getStockForWarehouseVariety } from './services/inventory-service.js';
 import { setupWeightInputs } from './utils/weight-input.js';
+import { getFarmerAdvanceSummary } from './services/advance-service.js';
 
 let farmerSearchWidget, warehouseSearchWidget, varietySearchWidget;
 
@@ -35,6 +36,12 @@ let farmersList = [];
 let warehousesList = [];
 let varietiesList = [];
 let editingPurchaseId = null;
+
+// Farmer advance (অগ্রিম) state for the purchase form
+let farmerAdvanceBalance = 0;   // advance the selected farmer has with us (usable on this purchase)
+let advanceTouched = false;     // true once the user types in the advance box (stops auto-fill)
+let advanceLookupToken = 0;     // ignores out-of-date lookups
+let editingOriginal = null;     // { farmerId, advance } of the purchase being edited
 
 const tableBody = document.getElementById('purchasesTableBody');
 const searchInput = document.getElementById('searchInput');
@@ -219,6 +226,8 @@ function updateCalculationPreview() {
     else if (amountPaid >= grossAmount && grossAmount > 0) statusSelect.value = 'paid';
     else statusSelect.value = 'partial';
 
+    syncAdvance();
+
 
     
 }
@@ -244,6 +253,114 @@ document.getElementById('markPaidBtn').addEventListener('click', () => {
 
     document.getElementById('purchaseAmountPaid').value = grossAmount.toFixed(2);
     updateCalculationPreview();
+});
+
+
+// ---------- Farmer advance (অগ্রিম) deduction ----------
+// A farmer may have taken money in advance. When he delivers paddy, part (or all)
+// of the payment can be settled from that advance - only the rest is paid in cash.
+// Amount Paid always means the TOTAL settled with the farmer (cash + advance part).
+const round2 = (n) => Math.round(n * 100) / 100;
+
+function readAdvanceInput() {
+    return Math.max(0, round2(parseFloat(document.getElementById('purchaseAdvanceAdjusted').value) || 0));
+}
+
+// Automatic mode (until the user types in the advance box): use the farmer's
+// advance first, up to the amount being paid.
+function syncAdvance() {
+    if (!advanceTouched) {
+        const amountPaid = parseFloat(document.getElementById('purchaseAmountPaid').value) || 0;
+        document.getElementById('purchaseAdvanceAdjusted').value = round2(Math.min(farmerAdvanceBalance, Math.max(amountPaid, 0)));
+    }
+    renderAdvanceBox();
+}
+
+function renderAdvanceBox() {
+    const box = document.getElementById('purchaseAdvanceBox');
+    const advance = readAdvanceInput();
+
+    if (farmerAdvanceBalance <= 0 && advance <= 0) {
+        box.style.display = 'none';
+        return;
+    }
+    box.style.display = 'block';
+
+    const amountPaid = parseFloat(document.getElementById('purchaseAmountPaid').value) || 0;
+    const farmerId = document.getElementById('purchaseFarmer').value;
+    const includesOwn = editingPurchaseId && editingOriginal && editingOriginal.farmerId === farmerId && editingOriginal.advance > 0;
+
+    document.getElementById('purchaseAdvanceInfo').textContent =
+        `এই কৃষকের অগ্রিম জমা আছে: ৳${fmt(farmerAdvanceBalance)}` + (includesOwn ? ' (এই ক্রয়ে আগে কাটা অংশসহ)' : '');
+
+    document.getElementById('purchaseAdvanceSplit').textContent =
+        `নগদ পরিশোধ: ৳${fmt(Math.max(0, amountPaid - advance))}  •  অগ্রিম থেকে: ৳${fmt(advance)}  •  অগ্রিম বাকি থাকবে: ৳${fmt(farmerAdvanceBalance - advance)}`;
+
+    let warning = '';
+    if (advance > farmerAdvanceBalance + 0.005) {
+        warning = `অগ্রিম বাকির (৳${fmt(farmerAdvanceBalance)}) চেয়ে বেশি কাটা যাবে না।`;
+    } else if (advance > amountPaid + 0.005) {
+        warning = 'অগ্রিম থেকে কাটা অংশ "Amount Paid"-এর বেশি হতে পারে না।';
+    }
+    const warnEl = document.getElementById('purchaseAdvanceWarn');
+    warnEl.textContent = warning;
+    warnEl.style.display = warning ? 'block' : 'none';
+}
+
+async function refreshFarmerAdvance() {
+    const farmerId = document.getElementById('purchaseFarmer').value;
+    const token = ++advanceLookupToken;
+
+    if (!farmerId) {
+        farmerAdvanceBalance = 0;
+        syncAdvance();
+        return;
+    }
+
+    try {
+        const summary = await getFarmerAdvanceSummary(farmerId);
+        if (token !== advanceLookupToken) return; // a newer lookup replaced this one
+
+        let available = summary.balance;
+        // While editing, the amount this purchase already took from the advance is available again
+        if (editingPurchaseId && editingOriginal && editingOriginal.farmerId === farmerId) {
+            available += editingOriginal.advance;
+        }
+        farmerAdvanceBalance = Math.max(0, round2(available));
+    } catch (err) {
+        if (token !== advanceLookupToken) return;
+        farmerAdvanceBalance = 0;
+        showToast('অগ্রিমের তথ্য আনা যায়নি: ' + err.message, 'error');
+    }
+    syncAdvance();
+}
+
+function onAdvanceFarmerChanged() {
+    const farmerId = document.getElementById('purchaseFarmer').value;
+
+    if (editingPurchaseId && editingOriginal && editingOriginal.farmerId !== farmerId) {
+        // Farmer changed while editing: the saved deduction belonged to the old farmer
+        document.getElementById('purchaseAdvanceAdjusted').value = 0;
+        advanceTouched = true;
+    } else if (!editingPurchaseId) {
+        advanceTouched = false; // new purchase: back to automatic mode
+    }
+    refreshFarmerAdvance();
+}
+
+function resetAdvanceState() {
+    advanceTouched = false;
+    editingOriginal = null;
+    farmerAdvanceBalance = 0;
+    advanceLookupToken++;
+    document.getElementById('purchaseAdvanceAdjusted').value = 0;
+    renderAdvanceBox();
+}
+
+document.getElementById('purchaseFarmer').addEventListener('change', onAdvanceFarmerChanged);
+document.getElementById('purchaseAdvanceAdjusted').addEventListener('input', () => {
+    advanceTouched = true; // the user decided the amount manually
+    renderAdvanceBox();
 });
 
 
@@ -301,6 +418,7 @@ async function openAddModal() {
     editingPurchaseId = null;
     modalTitle.textContent = 'New Purchase';
     purchaseForm.reset();
+    resetAdvanceState();
     farmerSearchWidget?.refresh();
     warehouseSearchWidget?.refresh();
     varietySearchWidget?.refresh();
@@ -341,14 +459,23 @@ function openEditModal(id) {
     document.getElementById('purchaseAmountPaid').value = purchase.amount_paid;
     document.getElementById('purchaseRemarks').value = purchase.remarks || '';
 
+
+    // Keep the deduction saved on this purchase exactly as it is (no auto-fill while editing)
+    editingOriginal = { farmerId: purchase.farmer_id, advance: Number(purchase.advance_adjusted || 0) };
+    advanceTouched = true;
+    farmerAdvanceBalance = 0;
+    document.getElementById('purchaseAdvanceAdjusted').value = editingOriginal.advance;
+
     updateCalculationPreview();
     modalOverlay.classList.add('open');
+    refreshFarmerAdvance();
 }
 
 function closeModal() {
     modalOverlay.classList.remove('open');
     purchaseForm.reset();
     editingPurchaseId = null;
+    resetAdvanceState();
 }
 
 // ---------- Form submit ----------
@@ -371,6 +498,7 @@ async function handleFormSubmit(e) {
         payment_method: document.getElementById('purchasePaymentMethod').value,
         payment_status: document.getElementById('purchasePaymentStatus').value,
         amount_paid: parseFloat(document.getElementById('purchaseAmountPaid').value) || 0,
+        advance_adjusted: readAdvanceInput(),
         remarks: document.getElementById('purchaseRemarks').value.trim(),
     };
 
@@ -400,6 +528,14 @@ async function handleFormSubmit(e) {
     }
     if (purchaseData.price_per_maund <= 0) {
         showToast('Price Per Maund must be greater than 0.', 'error');
+        return;
+    }
+    if (purchaseData.advance_adjusted > purchaseData.amount_paid + 0.005) {
+        showToast('অগ্রিম থেকে কাটা অংশ "Amount Paid"-এর বেশি হতে পারে না।', 'error');
+        return;
+    }
+    if (purchaseData.advance_adjusted > farmerAdvanceBalance + 0.005) {
+        showToast(`অগ্রিম বাকির (৳${fmt(farmerAdvanceBalance)}) চেয়ে বেশি কাটা যাবে না।`, 'error');
         return;
     }
 
