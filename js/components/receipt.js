@@ -3,6 +3,8 @@
 // Used by both js/purchases.js and js/sales.js (via printReceipt()).
 
 const fmt = (num) => new Intl.NumberFormat('en-BD', { maximumFractionDigits: 2 }).format(num || 0);
+// Maund quantities show up to 3 decimals (1 KG = 0.025 Maund, so 3 decimals is always exact: 445 KG = 11.125 Maund)
+const fmtMaund = (num) => new Intl.NumberFormat('en-BD', { maximumFractionDigits: 3 }).format(num || 0);
 
 /**
  * @param {Object} options
@@ -106,7 +108,7 @@ export function printReceipt(options) {
     <div class="divider"></div>
 
     <table>
-      <tr><td>Weight</td><td class="amt">${fmt(weightKg)} KG (${fmt(maund)} Md)</td></tr>
+      <tr><td>Weight</td><td class="amt">${fmt(weightKg)} KG (${fmtMaund(maund)} Md)</td></tr>
       <tr><td>${priceLabel}</td><td class="amt">৳${fmt(pricePerMaund)}</td></tr>
       <tr><td><strong>Gross Amount</strong></td><td class="amt"><strong>৳${fmt(grossAmount)}</strong></td></tr>
     </table>
