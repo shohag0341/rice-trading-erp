@@ -36,8 +36,25 @@
 
             <div class="balance-cards" id="balanceCards"></div>
 
-           
-            
+            <!-- Advance (অগ্রিম) ledger -->
+            <div class="card-box" style="margin-bottom:18px;">
+                <div class="card-box-title" style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+                    <span>Advance (অগ্রিম)</span>
+                    <span style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button type="button" class="btn-primary" id="giveAdvanceBtn" style="padding:8px 14px; font-size:12px;">
+                            <i class="fa-solid fa-plus"></i> অগ্রিম দিন
+                        </button>
+                        <button type="button" class="btn-secondary" id="refundAdvanceBtn" style="padding:8px 14px; font-size:12px;">
+                            <i class="fa-solid fa-rotate-left"></i> অগ্রিম ফেরত নিন
+                        </button>
+                    </span>
+                </div>
+                <div class="balance-cards" id="advanceCards" style="margin-bottom:14px;"></div>
+                <div id="advanceLedgerTable">
+                    <div class="table-empty"><i class="fa-solid fa-spinner fa-spin"></i> Loading...</div>
+                </div>
+            </div>
+
             <div class="card-box" style="margin-bottom:18px;">
                 <div class="card-box-title">Purchase History</div>
                 <div id="purchaseHistoryTable">
@@ -91,6 +108,55 @@
             <div class="modal-footer">
                 <button type="button" class="btn-secondary" id="paymentCancelBtn">Cancel</button>
                 <button type="submit" class="btn-primary" id="paymentSubmitBtn">Record Payment</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Advance Modal (give advance / take back advance) -->
+<div class="modal-overlay" id="advanceModal">
+    <div class="modal-box">
+        <div class="modal-header">
+            <h3 id="advanceModalTitle">অগ্রিম দিন</h3>
+            <button class="modal-close" id="advanceModalClose"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+
+        <form id="advanceForm" novalidate>
+            <div class="modal-body">
+                <div class="form-group-modal">
+                    <label>বর্তমান অগ্রিম বাকি</label>
+                    <div id="advanceCurrentBalance" style="font-size:20px; font-weight:800; color:var(--text-primary);">৳0</div>
+                </div>
+
+                <div class="form-group-modal">
+                    <label for="advanceAmount">Amount (৳) *</label>
+                    <input type="number" id="advanceAmount" step="0.01" min="0.01" inputmode="decimal">
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group-modal">
+                        <label for="advanceDate">Date *</label>
+                        <input type="date" id="advanceDate">
+                    </div>
+                    <div class="form-group-modal">
+                        <label for="advanceMethod">Method</label>
+                        <select id="advanceMethod">
+                            <option value="cash">Cash</option>
+                            <option value="bank">Bank</option>
+                            <option value="mobile_banking">Mobile Banking</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group-modal">
+                    <label for="advanceRemarks">Remarks</label>
+                    <input type="text" id="advanceRemarks" placeholder="Optional note">
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn-secondary" id="advanceCancelBtn">Cancel</button>
+                <button type="submit" class="btn-primary" id="advanceSubmitBtn">Save</button>
             </div>
         </form>
     </div>
