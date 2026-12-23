@@ -243,8 +243,10 @@ const typeBadge = {
     purchase: 'badge-danger',
     expense: 'badge-danger',
     cash_out: 'badge-danger',
+    advance_given: 'badge-danger',
     sale: 'badge-success',
-    cash_in: 'badge-success'
+    cash_in: 'badge-success',
+    advance_refund: 'badge-success'
 };
 
 async function loadCashBook() {
