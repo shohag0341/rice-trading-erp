@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="css/layout.css">
 <link rel="stylesheet" href="css/farmers.css">
 <link rel="stylesheet" href="css/profile.css">
+<link rel="stylesheet" href="css/searchable-select.css">
 <style>
     .adv-filter { padding: 10px 12px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-secondary); color: var(--text-primary); font-size: 13px; font-family: inherit; }
     .adv-row { cursor: pointer; }
@@ -54,6 +55,9 @@
                     <option value="outstanding">অগ্রিম বাকি আছে</option>
                     <option value="all">সব কৃষক (শোধ হয়ে যাওয়াসহ)</option>
                 </select>
+                <button type="button" class="btn-primary" id="giveAdvanceBtn">
+                    <i class="fa-solid fa-plus"></i> অগ্রিম দিন
+                </button>
             </div>
 
             <div class="data-table-wrapper">
@@ -74,6 +78,56 @@
                 </table>
             </div>
         </main>
+    </div>
+</div>
+
+<!-- Give Advance modal: pick any farmer and record an advance -->
+<div class="modal-overlay" id="advanceModal">
+    <div class="modal-box">
+        <div class="modal-header">
+            <h3>অগ্রিম দিন</h3>
+            <button type="button" class="modal-close" id="advanceModalClose"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+
+        <form id="advanceForm" novalidate>
+            <div class="modal-body">
+                <div class="form-group-modal">
+                    <label for="advFarmer">Farmer *</label>
+                    <select id="advFarmer"><option value="">Loading...</option></select>
+                    <div id="advFarmerBalance" style="display:none; font-size:12px; font-weight:700; color:var(--color-warning); margin-top:6px;"></div>
+                </div>
+
+                <div class="form-group-modal">
+                    <label for="advAmount">Amount (৳) *</label>
+                    <input type="number" id="advAmount" step="0.01" min="0.01" inputmode="decimal">
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group-modal">
+                        <label for="advDate">Date *</label>
+                        <input type="date" id="advDate">
+                    </div>
+                    <div class="form-group-modal">
+                        <label for="advMethod">Method</label>
+                        <select id="advMethod">
+                            <option value="cash">Cash</option>
+                            <option value="bank">Bank</option>
+                            <option value="mobile_banking">Mobile Banking</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group-modal">
+                    <label for="advRemarks">Remarks</label>
+                    <input type="text" id="advRemarks" placeholder="Optional note">
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn-secondary" id="advanceCancelBtn">Cancel</button>
+                <button type="submit" class="btn-primary" id="advanceSubmitBtn">Save Advance</button>
+            </div>
+        </form>
     </div>
 </div>
 
