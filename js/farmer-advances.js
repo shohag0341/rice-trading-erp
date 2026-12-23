@@ -1,6 +1,9 @@
 // Farmer Advance (অগ্রিম) overview: which farmers hold how much advance
-import { initLayout } from './layout.js';
-import { getAdvanceOverview } from './services/advance-service.js';
+import { initLayout, getCurrentProfile } from './layout.js';
+import { getAdvanceOverview, addFarmerAdvanceEntry } from './services/advance-service.js';
+import { getFarmersForDropdown } from './services/purchase-service.js';
+import { makeSearchable } from './components/searchable-select.js';
+import { todayLocal } from './utils/date-format.js';
 
 await initLayout('farmers');
 
@@ -119,4 +122,106 @@ function renderTable() {
 searchInput.addEventListener('input', renderTable);
 filterSelect.addEventListener('change', renderTable);
 
+// ====================================================================
+// GIVE ADVANCE (pick a farmer here - no need to open the profile first)
+// ====================================================================
+const advanceModal = document.getElementById('advanceModal');
+const advanceForm = document.getElementById('advanceForm');
+const farmerSelect = document.getElementById('advFarmer');
+let farmerWidget = null;
+
+// Viewers can't add entries - hide the button for them
+if (getCurrentProfile()?.role === 'viewer') {
+    document.getElementById('giveAdvanceBtn').style.display = 'none';
+}
+
+async function loadFarmerOptions() {
+    try {
+        const farmers = await getFarmersForDropdown();
+        farmerSelect.innerHTML = '<option value="">Select farmer</option>' +
+            farmers.map(f => `<option value="${esc(f.id)}">${esc(f.name)}${f.village ? ' - ' + esc(f.village) : ''}</option>`).join('');
+
+        if (!farmerWidget) {
+            farmerWidget = makeSearchable('advFarmer', { placeholder: 'Search farmer...' });
+        } else {
+            farmerWidget.refresh();
+        }
+    } catch (err) {
+        farmerSelect.innerHTML = '<option value="">Could not load farmers</option>';
+        showToast('Failed to load farmers: ' + err.message, 'error');
+    }
+}
+
+// Shows how much advance the chosen farmer already holds
+farmerSelect.addEventListener('change', () => {
+    const box = document.getElementById('advFarmerBalance');
+    const id = farmerSelect.value;
+    if (!id) {
+        box.style.display = 'none';
+        return;
+    }
+    const row = allRows.find(r => r.farmer_id === id);
+    box.textContent = `এই কৃষকের বর্তমান অগ্রিম বাকি: ৳${fmt(row ? row.balance : 0)}`;
+    box.style.display = 'block';
+});
+
+function openAdvanceModal() {
+    advanceForm.reset();
+    farmerWidget?.refresh();
+    document.getElementById('advFarmerBalance').style.display = 'none';
+    document.getElementById('advDate').value = todayLocal();
+    advanceModal.classList.add('open');
+}
+
+function closeAdvanceModal() {
+    advanceModal.classList.remove('open');
+}
+
+document.getElementById('giveAdvanceBtn').addEventListener('click', openAdvanceModal);
+document.getElementById('advanceModalClose').addEventListener('click', closeAdvanceModal);
+document.getElementById('advanceCancelBtn').addEventListener('click', closeAdvanceModal);
+
+advanceForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+
+    const farmerId = farmerSelect.value;
+    const amount = Math.round((parseFloat(document.getElementById('advAmount').value) || 0) * 100) / 100;
+    const entryDate = document.getElementById('advDate').value;
+    const paymentMethod = document.getElementById('advMethod').value;
+    const remarks = document.getElementById('advRemarks').value.trim();
+
+    if (!farmerId) {
+        showToast('Please select a farmer.', 'error');
+        return;
+    }
+    if (!amount || amount <= 0) {
+        showToast('Enter a valid amount.', 'error');
+        return;
+    }
+    if (!entryDate) {
+        showToast('Select a date.', 'error');
+        return;
+    }
+
+    const submitBtn = document.getElementById('advanceSubmitBtn');
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<span class="spinner"></span> Saving...';
+
+    try {
+        await addFarmerAdvanceEntry(
+            { farmerId, entryType: 'given', amount, entryDate, paymentMethod, remarks },
+            getCurrentProfile()?.id
+        );
+        showToast('Advance recorded.');
+        closeAdvanceModal();
+        loadOverview();
+    } catch (err) {
+        showToast('Failed to save: ' + err.message, 'error');
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Save Advance';
+    }
+});
+
+loadFarmerOptions();
 loadOverview();
