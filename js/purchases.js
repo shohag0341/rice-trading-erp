@@ -208,7 +208,11 @@ function updateCalculationPreview() {
 
     
     const netCost = grossAmount + transport + labour + food + other;
-    const due = grossAmount - amountPaid;
+    // Compare in whole paisa (cents) so floating-point dust can't turn a fully paid
+    // purchase into "partial" (e.g. 4.275 x 940 = 4018.5000000000005 in JavaScript).
+    const grossCents = Math.round(grossAmount * 100);
+    const paidCents = Math.round(amountPaid * 100);
+    const due = (grossCents - paidCents) / 100;
 
     
 
@@ -223,7 +227,7 @@ function updateCalculationPreview() {
     // (Farmer is only owed the paddy price, not transport/labour/food costs)
     const statusSelect = document.getElementById('purchasePaymentStatus');
     if (amountPaid <= 0) statusSelect.value = 'due';
-    else if (amountPaid >= grossAmount && grossAmount > 0) statusSelect.value = 'paid';
+    else if (paidCents >= grossCents && grossCents > 0) statusSelect.value = 'paid';
     else statusSelect.value = 'partial';
 
     syncAdvance();
@@ -458,7 +462,6 @@ function openEditModal(id) {
     document.getElementById('purchasePaymentMethod').value = purchase.payment_method;
     document.getElementById('purchaseAmountPaid').value = purchase.amount_paid;
     document.getElementById('purchaseRemarks').value = purchase.remarks || '';
-
 
     // Keep the deduction saved on this purchase exactly as it is (no auto-fill while editing)
     editingOriginal = { farmerId: purchase.farmer_id, advance: Number(purchase.advance_adjusted || 0) };
