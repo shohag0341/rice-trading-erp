@@ -11,8 +11,6 @@ import { getAdvanceOutstandingList } from './services/advance-service.js';
 await initLayout('dashboard');
 
 const fmt = (num) => new Intl.NumberFormat('en-BD').format(Math.round(num || 0));
-// Escapes user-typed text before it is placed inside innerHTML
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // Maund quantities show up to 3 decimals (1 KG = 0.025 Maund, so 3 decimals is always exact)
 const fmtStock = (num) => new Intl.NumberFormat('en-BD', { maximumFractionDigits: 3 }).format(num || 0);
 
@@ -95,7 +93,7 @@ function renderStatCards(today, cash, stockTotal, stockValue, advance) {
             <div class="stat-card-value">৳${fmt(cash?.cash_balance)}</div>
             <div class="stat-card-sub">Received - Paid - Expenses</div>
         </div>
-        <div class="stat-card" id="advanceCard" style="cursor:pointer;">
+        <div class="stat-card" style="cursor:pointer;" onclick="window.location.href='farmer-advances.html'">
             <div class="stat-card-icon" style="background:linear-gradient(135deg, #0d9488, #0f766e);"><i class="fa-solid fa-hand-holding-dollar"></i></div>
             <div class="stat-card-label">Farmer Advance</div>
             <div class="stat-card-value">${advance ? '৳' + fmt(advance.total) : '-'}</div>
@@ -103,40 +101,7 @@ function renderStatCards(today, cash, stockTotal, stockValue, advance) {
         </div>
     `;
 
-    document.getElementById('advanceCard').addEventListener('click', () => {
-        if (advance) openAdvanceModal(advance);
-    });
 }
-
-// ---------- Farmer advance pop-up: who holds how much ----------
-const advanceOverlay = document.getElementById('advanceOverlay');
-
-function openAdvanceModal(advance) {
-    document.getElementById('advanceTotalValue').textContent = '৳' + fmt(advance.total);
-    document.getElementById('advanceModalSub').textContent =
-        advance.rows.length ? `${advance.rows.length} জন কৃষক • ট্যাপ করলে প্রোফাইল খুলবে` : '';
-
-    document.getElementById('advanceList').innerHTML = advance.rows.length
-        ? advance.rows.map(r => `
-            <a class="adv-row" href="farmer-profile.html?id=${encodeURIComponent(r.farmer_id)}">
-                <div>
-                    <div class="adv-row-name">${esc(r.name)}</div>
-                    <div class="adv-row-sub">${esc([r.village, r.phone].filter(Boolean).join(' • ') || '-')}</div>
-                </div>
-                <div class="adv-row-value">৳${fmt(r.balance)}</div>
-            </a>`).join('')
-        : `<div class="adv-empty">এই মুহূর্তে কোনো কৃষকের কাছে অগ্রিম বাকি নেই।</div>`;
-
-    advanceOverlay.classList.add('open');
-}
-
-function closeAdvanceModal() {
-    advanceOverlay.classList.remove('open');
-}
-
-document.getElementById('advanceClose').addEventListener('click', closeAdvanceModal);
-advanceOverlay.addEventListener('click', (e) => { if (e.target === advanceOverlay) closeAdvanceModal(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAdvanceModal(); });
 
 
 
