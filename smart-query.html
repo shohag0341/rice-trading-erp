@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Query - Rice Trading ERP Pro</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<link rel="stylesheet" href="css/variables.css">
+<link rel="stylesheet" href="css/main.css">
+<link rel="stylesheet" href="css/layout.css">
+<link rel="stylesheet" href="css/farmers.css">
+<link rel="stylesheet" href="css/purchases.css">
+<link rel="stylesheet" href="css/dashboard.css">
+<link rel="stylesheet" href="css/reports.css">
+<link rel="stylesheet" href="css/searchable-select.css">
+<style>
+    .sq-search { position: relative; margin-bottom: 18px; }
+    .sq-search i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--text-secondary); }
+    .sq-search input { width: 100%; padding: 13px 14px 13px 40px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); color: var(--text-primary); font-size: 14px; font-family: inherit; }
+
+    .sq-panel { background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); padding: 16px; margin-bottom: 22px; }
+    .sq-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+    .sq-panel-title { font-size: 17px; font-weight: 800; color: var(--text-primary); }
+    .sq-panel-range { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+    .sq-close { background: none; border: none; font-size: 18px; color: var(--text-secondary); cursor: pointer; padding: 4px 6px; }
+
+    .sq-controls { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+    .sq-control { display: flex; flex-direction: column; gap: 5px; min-width: 150px; flex: 1; }
+    .sq-control label { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--text-secondary); }
+    .sq-control select { padding: 10px 12px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-primary); color: var(--text-primary); font-size: 13px; font-family: inherit; }
+
+    .sq-group-title { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--text-secondary); margin: 18px 0 10px; }
+    .sq-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+    .sq-card { display: flex; gap: 12px; align-items: flex-start; text-align: left; padding: 14px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-md); cursor: pointer; font-family: inherit; color: inherit; transition: var(--transition); }
+    .sq-card:hover, .sq-card.active { border-color: var(--color-primary); box-shadow: var(--shadow-sm); }
+    .sq-icon { width: 38px; height: 38px; flex: none; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: rgba(37, 99, 235, 0.12); color: var(--color-primary); font-size: 16px; }
+    .sq-card-title { font-weight: 700; color: var(--text-primary); font-size: 14px; }
+    .sq-card-hint { font-size: 12px; color: var(--text-secondary); margin-top: 3px; line-height: 1.4; }
+    .sq-empty { text-align: center; padding: 30px 8px; color: var(--text-secondary); font-size: 13px; }
+
+    .sq-section-title { font-size: 13px; font-weight: 800; color: var(--text-primary); margin: 18px 0 8px; }
+    .sq-note { font-size: 12px; color: var(--text-secondary); margin-top: 14px; line-height: 1.5; }
+    .sq-text-value { font-size: 14px !important; line-height: 1.35; }
+    .sq-foot td { font-weight: 800; background: rgba(37, 99, 235, 0.08); }
+    .neg { color: var(--color-danger); }
+</style>
+</head>
+<body>
+
+<div class="app-shell">
+    <aside class="sidebar" id="sidebar"></aside>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="main-content">
+        <header class="top-header" id="topHeader"></header>
+
+        <main class="page-content">
+            <div class="sq-search">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" id="sqSearch" placeholder="প্রশ্ন খুঁজুন... (যেমন: স্টক, খরচ, লাভ, মূলধন)">
+            </div>
+
+            <div class="sq-panel" id="sqPanel" style="display:none;">
+                <div class="sq-panel-head">
+                    <div>
+                        <div class="sq-panel-title" id="sqPanelTitle"></div>
+                        <div class="sq-panel-range" id="sqPanelRange"></div>
+                    </div>
+                    <button type="button" class="sq-close" id="sqClose" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <div class="sq-controls" id="sqControls"></div>
+                <div id="sqResult"></div>
+            </div>
+
+            <div id="sqList"></div>
+        </main>
+    </div>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<script type="module" src="js/smart-query.js"></script>
+</body>
+</html>
