@@ -1,11 +1,12 @@
 import { initLayout, getCurrentProfile } from './layout.js';
 import {
     getPurchaseReport, getSalesReport, getExpenseReport, getProfitReport, getDateRange,
-    getCombinedCostReport, getOwnersDrawingReport, buildVarietyReport
+    getCombinedCostReport, getOwnersDrawingReport
 } from './services/report-service.js';
 import { recordFarmerPayment } from './services/farmer-service.js';
 import { recordBuyerPayment } from './services/buyer-service.js';
 import { formatDate } from './utils/date-format.js';
+import { getAllPaddyVarietiesIncludingInactive } from './services/purchase-service.js';
 import { getInventoryLossesForPeriod, getInventoryGainsForPeriod } from './services/inventory-service.js';
 
 
@@ -18,7 +19,7 @@ const fmtMaund = (num) => new Intl.NumberFormat('en-BD', { maximumFractionDigits
 let currentReportType = 'purchase';
 let currentStartDate = '';
 let currentEndDate = '';
-let currentGroupBy = 'daily'; // used by the variety-wise reports
+let currentVarietyId = ''; // '' = all varieties (used by the Purchase and Sales reports)
 
 // Escapes database text before it is placed inside innerHTML
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -67,27 +68,36 @@ quickRangeBtns.forEach(btn => {
     });
 });
 
-// The Daily / Weekly / Monthly switch only matters for the variety-wise reports
-function updateGroupByVisibility() {
-    const isVariety = currentReportType === 'purchase_variety' || currentReportType === 'sales_variety';
-    document.getElementById('groupByGroup').style.display = isVariety ? '' : 'none';
+// The Variety filter applies to the Purchase and Sales reports only
+function updateVarietyFilterVisibility() {
+    const applies = currentReportType === 'purchase' || currentReportType === 'sales';
+    document.getElementById('varietyGroup').style.display = applies ? '' : 'none';
 }
 
 reportTypeSelect.addEventListener('change', () => {
     currentReportType = reportTypeSelect.value;
-    updateGroupByVisibility();
+    updateVarietyFilterVisibility();
     loadReport();
 });
 
-document.querySelectorAll('.group-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-        document.querySelectorAll('.group-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        currentGroupBy = btn.dataset.group;
-        loadReport();
-    });
+document.getElementById('varietyFilter').addEventListener('change', (e) => {
+    currentVarietyId = e.target.value;
+    loadReport();
 });
 
+async function loadVarietyOptions() {
+    try {
+        // includes inactive varieties too, so old records can still be filtered
+        const varieties = await getAllPaddyVarietiesIncludingInactive();
+        document.getElementById('varietyFilter').innerHTML =
+            '<option value="">All Varieties</option>' +
+            varieties.map(v => `<option value="${esc(v.id)}">${esc(v.name)}</option>`).join('');
+    } catch (err) {
+        showToast('Could not load varieties: ' + err.message, 'error');
+    }
+}
+updateVarietyFilterVisibility();
+loadVarietyOptions();
 printBtn.addEventListener('click', () => window.print());
 
 
@@ -107,10 +117,6 @@ async function loadReport() {
     try {
         if (currentReportType === 'purchase') {
             await renderPurchaseReport();
-        } else if (currentReportType === 'purchase_variety') {
-            await renderVarietyReport('purchase');
-        } else if (currentReportType === 'sales_variety') {
-            await renderVarietyReport('sales');
         } else if (currentReportType === 'sales') {
             await renderSalesReport();
         } else if (currentReportType === 'expense') {
@@ -134,102 +140,11 @@ async function loadReport() {
     }
 }
 
-// ---------- Variety-wise report (Purchase or Sales): how many Maund of each variety, and its value ----------
-async function renderVarietyReport(kind) {
-    const isPurchase = kind === 'purchase';
-    const rows = isPurchase
-        ? await getPurchaseReport(currentStartDate, currentEndDate)
-        : await getSalesReport(currentStartDate, currentEndDate);
-
-    const report = buildVarietyReport(rows, {
-        dateField: isPurchase ? 'purchase_date' : 'sale_date',
-        netField: isPurchase ? 'net_cost' : 'net_amount',
-        groupBy: currentGroupBy,
-        rangeStart: currentStartDate,
-        rangeEnd: currentEndDate
-    });
-
-    const t = report.totals;
-    const valueLabel = isPurchase ? 'Purchase Value' : 'Sales Value';
-    const netLabel = isPurchase ? 'Net Cost' : 'Net Amount';
-    const groupLabel = { daily: 'দিনভিত্তিক (Daily)', weekly: 'সপ্তাহভিত্তিক (Weekly)', monthly: 'মাসভিত্তিক (Monthly)' }[currentGroupBy];
-
-    summaryGrid.innerHTML = `
-        <div class="summary-mini-card"><div class="summary-mini-label">Transactions</div><div class="summary-mini-value">${t.transactions}</div></div>
-        <div class="summary-mini-card"><div class="summary-mini-label">Total Quantity</div><div class="summary-mini-value">${fmtMaund(t.maund)} Md</div></div>
-        <div class="summary-mini-card"><div class="summary-mini-label">${valueLabel}</div><div class="summary-mini-value">৳${fmt(t.value)}</div></div>
-        <div class="summary-mini-card"><div class="summary-mini-label">Avg Price / Md</div><div class="summary-mini-value">৳${fmt(t.avg)}</div></div>
-        <div class="summary-mini-card"><div class="summary-mini-label">Varieties</div><div class="summary-mini-value">${t.varietyCount}</div></div>
-    `;
-
-    if (!rows.length) {
-        tableContainer.innerHTML = `<div class="table-empty"><i class="fa-solid fa-inbox"></i><div>No ${isPurchase ? 'purchases' : 'sales'} in this date range.</div></div>`;
-        return;
-    }
-
-    tableContainer.innerHTML = `
-        <div class="card-box" style="margin-bottom:18px;">
-            <div class="card-box-title">জাতভিত্তিক সারসংক্ষেপ (পুরো সময়)</div>
-            <p class="rv-note">${valueLabel} = ধানের দাম (gross)। ${netLabel} এ অতিরিক্ত খরচ${isPurchase ? '' : ' আর কমিশন'} ধরা আছে।</p>
-            <div class="data-table-wrapper">
-                <table>
-                    <thead><tr><th>Variety</th><th>Quantity (Md)</th><th>${valueLabel}</th><th>Avg ৳/Md</th><th>${netLabel}</th><th>Share</th></tr></thead>
-                    <tbody>
-                        ${report.summary.map(v => `
-                            <tr>
-                                <td><strong>${esc(v.name)}</strong></td>
-                                <td>${fmtMaund(v.maund)}</td>
-                                <td>৳${fmt(v.value)}</td>
-                                <td>৳${fmt(v.avg)}</td>
-                                <td>৳${fmt(v.net)}</td>
-                                <td>${v.share.toFixed(1)}%</td>
-                            </tr>`).join('')}
-                    </tbody>
-                    <tfoot>
-                        <tr class="rv-total">
-                            <td>Total</td>
-                            <td>${fmtMaund(t.maund)}</td>
-                            <td>৳${fmt(t.value)}</td>
-                            <td>৳${fmt(t.avg)}</td>
-                            <td>৳${fmt(t.net)}</td>
-                            <td>100%</td>
-                        </tr>
-                    </tfoot>
-                </table>
-            </div>
-        </div>
-
-        <div class="card-box">
-            <div class="card-box-title">${groupLabel} ভাগ</div>
-            <div class="data-table-wrapper">
-                <table>
-                    <thead><tr><th>Period / Variety</th><th>Quantity (Md)</th><th>${valueLabel}</th></tr></thead>
-                    <tbody>
-                        ${report.periods.map(p => `
-                            <tr class="rv-period">
-                                <td>${esc(p.label)}</td>
-                                <td>${fmtMaund(p.maund)}</td>
-                                <td>৳${fmt(p.value)}</td>
-                            </tr>
-                            ${p.rows.map(r => `
-                            <tr class="rv-variety">
-                                <td>${esc(r.name)}</td>
-                                <td>${fmtMaund(r.maund)}</td>
-                                <td>৳${fmt(r.value)}</td>
-                            </tr>`).join('')}
-                        `).join('')}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    `;
-}
-
 // ---------- Purchase Report ----------
 
 
 async function renderPurchaseReport() {
-    const data = await getPurchaseReport(currentStartDate, currentEndDate);
+    const data = await getPurchaseReport(currentStartDate, currentEndDate, currentVarietyId || null);
 
     const totalMaund = data.reduce((s, p) => s + Number(p.maund), 0);
     const totalCost = data.reduce((s, p) => s + Number(p.net_cost), 0);
@@ -244,11 +159,12 @@ async function renderPurchaseReport() {
         <div class="summary-mini-card"><div class="summary-mini-label">Transactions</div><div class="summary-mini-value">${data.length}</div></div>
         <div class="summary-mini-card"><div class="summary-mini-label">Total Quantity</div><div class="summary-mini-value">${fmtMaund(totalMaund)} Md</div></div>
         <div class="summary-mini-card"><div class="summary-mini-label">Total Cost</div><div class="summary-mini-value">৳${fmt(totalCost)}</div></div>
+        <div class="summary-mini-card"><div class="summary-mini-label">Avg Price / Md</div><div class="summary-mini-value">৳${fmt(totalMaund > 0 ? totalGross / totalMaund : 0)}</div></div>
         <div class="summary-mini-card"><div class="summary-mini-label">Farmer Due</div><div class="summary-mini-value">৳${fmt(totalGross - totalPaid)}</div></div>
     `;
 
     if (!data.length) {
-        tableContainer.innerHTML = `<div class="table-empty"><i class="fa-solid fa-inbox"></i><div>No purchases in this date range.</div></div>`;
+        tableContainer.innerHTML = `<div class="table-empty"><i class="fa-solid fa-inbox"></i><div>No purchases in this date range${currentVarietyId ? ' for the selected variety' : ''}.</div></div>`;
         return;
     }
 
@@ -266,7 +182,7 @@ async function renderPurchaseReport() {
 
         <div class="data-table-wrapper">
             <table>
-                <thead><tr><th>Invoice</th><th>Date</th><th>Farmer</th><th>Transport</th><th>Labour</th><th>Food</th><th>Other</th><th>Net Cost</th><th>Due</th><th>Action</th></tr></thead>
+                <thead><tr><th>Invoice</th><th>Date</th><th>Farmer</th><th>Variety</th><th>Qty (Md)</th><th>Transport</th><th>Labour</th><th>Food</th><th>Other</th><th>Net Cost</th><th>Due</th><th>Action</th></tr></thead>
                 <tbody>
                     ${data.map(p => {
                         const due = Number(p.gross_amount) - Number(p.amount_paid);
@@ -278,6 +194,8 @@ async function renderPurchaseReport() {
                             </td>
                             <td>${formatDate(p.purchase_date)}</td>
                             <td>${p.farmers?.name || '-'}</td>
+                            <td>${esc(p.paddy_varieties?.name || '-')}</td>
+                            <td>${fmtMaund(p.maund)}</td>
                             <td>৳${fmt(p.transport_cost)}</td>
                             <td>৳${fmt(p.labour_cost)}</td>
                             <td>৳${fmt(p.food_cost)}</td>
@@ -305,9 +223,9 @@ async function renderPurchaseReport() {
 
 async function renderSalesReport() {
     const [data, totalInventoryLoss, totalInventoryGain] = await Promise.all([
-        getSalesReport(currentStartDate, currentEndDate),
-        getInventoryLossesForPeriod(currentStartDate, currentEndDate),
-        getInventoryGainsForPeriod(currentStartDate, currentEndDate)
+        getSalesReport(currentStartDate, currentEndDate, currentVarietyId || null),
+        getInventoryLossesForPeriod(currentStartDate, currentEndDate, currentVarietyId || null),
+        getInventoryGainsForPeriod(currentStartDate, currentEndDate, currentVarietyId || null)
     ]);
 
     const totalMaund = data.reduce((s, x) => s + Number(x.maund), 0);
@@ -357,7 +275,7 @@ async function renderSalesReport() {
 
         <div class="data-table-wrapper">
             <table>
-                <thead><tr><th>Invoice</th><th>Date</th><th>Buyer</th><th>Net Amount</th><th>Profit</th><th>Due</th><th>Action</th></tr></thead>
+                <thead><tr><th>Invoice</th><th>Date</th><th>Buyer</th><th>Variety</th><th>Qty (Md)</th><th>Net Amount</th><th>Profit</th><th>Due</th><th>Action</th></tr></thead>
                 <tbody>
                     ${data.map(s => {
                         const due = Number(s.gross_amount) - Number(s.amount_received);
@@ -369,6 +287,8 @@ async function renderSalesReport() {
                             </td>
                             <td>${formatDate(s.sale_date)}</td>
                             <td>${s.buyers?.name || '-'}</td>
+                            <td>${esc(s.paddy_varieties?.name || '-')}</td>
+                            <td>${fmtMaund(s.maund)}</td>
                             <td>৳${fmt(s.net_amount)}</td>
                             <td style="color:${s.net_profit >= 0 ? 'var(--color-accent)' : 'var(--color-danger)'}; font-weight:700;">৳${fmt(s.net_profit)}</td>
                             <td style="color:${due > 0 ? 'var(--color-danger)' : 'var(--text-secondary)'}; font-weight:${due > 0 ? '700' : '400'};">৳${fmt(due)}</td>
@@ -386,8 +306,6 @@ async function renderSalesReport() {
         btn.addEventListener('click', () => openPaymentModal('buyer', btn.dataset.id, btn.dataset.buyerId, btn.dataset.due));
     });
 }
-
-
 
 
 
@@ -470,6 +388,7 @@ async function renderOwnersDrawingReport() {
 // ---------- Profit Report ----------
 async function renderProfitReport() {
     const report = await getProfitReport(currentStartDate, currentEndDate);
+
 
     summaryGrid.innerHTML = `
         <div class="summary-mini-card"><div class="summary-mini-label">Total Revenue</div><div class="summary-mini-value">৳${fmt(report.totalRevenue)}</div></div>
