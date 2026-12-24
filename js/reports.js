@@ -1,7 +1,7 @@
 import { initLayout, getCurrentProfile } from './layout.js';
 import {
     getPurchaseReport, getSalesReport, getExpenseReport, getProfitReport, getDateRange,
-    getCombinedCostReport, getOwnersDrawingReport
+    getCombinedCostReport, getOwnersDrawingReport, buildVarietyReport
 } from './services/report-service.js';
 import { recordFarmerPayment } from './services/farmer-service.js';
 import { recordBuyerPayment } from './services/buyer-service.js';
@@ -18,6 +18,10 @@ const fmtMaund = (num) => new Intl.NumberFormat('en-BD', { maximumFractionDigits
 let currentReportType = 'purchase';
 let currentStartDate = '';
 let currentEndDate = '';
+let currentGroupBy = 'daily'; // used by the variety-wise reports
+
+// Escapes database text before it is placed inside innerHTML
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const reportTypeSelect = document.getElementById('reportType');
 const startDateInput = document.getElementById('startDate');
@@ -63,9 +67,25 @@ quickRangeBtns.forEach(btn => {
     });
 });
 
+// The Daily / Weekly / Monthly switch only matters for the variety-wise reports
+function updateGroupByVisibility() {
+    const isVariety = currentReportType === 'purchase_variety' || currentReportType === 'sales_variety';
+    document.getElementById('groupByGroup').style.display = isVariety ? '' : 'none';
+}
+
 reportTypeSelect.addEventListener('change', () => {
     currentReportType = reportTypeSelect.value;
+    updateGroupByVisibility();
     loadReport();
+});
+
+document.querySelectorAll('.group-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('.group-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentGroupBy = btn.dataset.group;
+        loadReport();
+    });
 });
 
 printBtn.addEventListener('click', () => window.print());
@@ -87,6 +107,10 @@ async function loadReport() {
     try {
         if (currentReportType === 'purchase') {
             await renderPurchaseReport();
+        } else if (currentReportType === 'purchase_variety') {
+            await renderVarietyReport('purchase');
+        } else if (currentReportType === 'sales_variety') {
+            await renderVarietyReport('sales');
         } else if (currentReportType === 'sales') {
             await renderSalesReport();
         } else if (currentReportType === 'expense') {
@@ -108,6 +132,97 @@ async function loadReport() {
         summaryGrid.innerHTML = '';
         tableContainer.innerHTML = `<div class="table-empty">Could not load report data.</div>`;
     }
+}
+
+// ---------- Variety-wise report (Purchase or Sales): how many Maund of each variety, and its value ----------
+async function renderVarietyReport(kind) {
+    const isPurchase = kind === 'purchase';
+    const rows = isPurchase
+        ? await getPurchaseReport(currentStartDate, currentEndDate)
+        : await getSalesReport(currentStartDate, currentEndDate);
+
+    const report = buildVarietyReport(rows, {
+        dateField: isPurchase ? 'purchase_date' : 'sale_date',
+        netField: isPurchase ? 'net_cost' : 'net_amount',
+        groupBy: currentGroupBy,
+        rangeStart: currentStartDate,
+        rangeEnd: currentEndDate
+    });
+
+    const t = report.totals;
+    const valueLabel = isPurchase ? 'Purchase Value' : 'Sales Value';
+    const netLabel = isPurchase ? 'Net Cost' : 'Net Amount';
+    const groupLabel = { daily: 'দিনভিত্তিক (Daily)', weekly: 'সপ্তাহভিত্তিক (Weekly)', monthly: 'মাসভিত্তিক (Monthly)' }[currentGroupBy];
+
+    summaryGrid.innerHTML = `
+        <div class="summary-mini-card"><div class="summary-mini-label">Transactions</div><div class="summary-mini-value">${t.transactions}</div></div>
+        <div class="summary-mini-card"><div class="summary-mini-label">Total Quantity</div><div class="summary-mini-value">${fmtMaund(t.maund)} Md</div></div>
+        <div class="summary-mini-card"><div class="summary-mini-label">${valueLabel}</div><div class="summary-mini-value">৳${fmt(t.value)}</div></div>
+        <div class="summary-mini-card"><div class="summary-mini-label">Avg Price / Md</div><div class="summary-mini-value">৳${fmt(t.avg)}</div></div>
+        <div class="summary-mini-card"><div class="summary-mini-label">Varieties</div><div class="summary-mini-value">${t.varietyCount}</div></div>
+    `;
+
+    if (!rows.length) {
+        tableContainer.innerHTML = `<div class="table-empty"><i class="fa-solid fa-inbox"></i><div>No ${isPurchase ? 'purchases' : 'sales'} in this date range.</div></div>`;
+        return;
+    }
+
+    tableContainer.innerHTML = `
+        <div class="card-box" style="margin-bottom:18px;">
+            <div class="card-box-title">জাতভিত্তিক সারসংক্ষেপ (পুরো সময়)</div>
+            <p class="rv-note">${valueLabel} = ধানের দাম (gross)। ${netLabel} এ অতিরিক্ত খরচ${isPurchase ? '' : ' আর কমিশন'} ধরা আছে।</p>
+            <div class="data-table-wrapper">
+                <table>
+                    <thead><tr><th>Variety</th><th>Quantity (Md)</th><th>${valueLabel}</th><th>Avg ৳/Md</th><th>${netLabel}</th><th>Share</th></tr></thead>
+                    <tbody>
+                        ${report.summary.map(v => `
+                            <tr>
+                                <td><strong>${esc(v.name)}</strong></td>
+                                <td>${fmtMaund(v.maund)}</td>
+                                <td>৳${fmt(v.value)}</td>
+                                <td>৳${fmt(v.avg)}</td>
+                                <td>৳${fmt(v.net)}</td>
+                                <td>${v.share.toFixed(1)}%</td>
+                            </tr>`).join('')}
+                    </tbody>
+                    <tfoot>
+                        <tr class="rv-total">
+                            <td>Total</td>
+                            <td>${fmtMaund(t.maund)}</td>
+                            <td>৳${fmt(t.value)}</td>
+                            <td>৳${fmt(t.avg)}</td>
+                            <td>৳${fmt(t.net)}</td>
+                            <td>100%</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+
+        <div class="card-box">
+            <div class="card-box-title">${groupLabel} ভাগ</div>
+            <div class="data-table-wrapper">
+                <table>
+                    <thead><tr><th>Period / Variety</th><th>Quantity (Md)</th><th>${valueLabel}</th></tr></thead>
+                    <tbody>
+                        ${report.periods.map(p => `
+                            <tr class="rv-period">
+                                <td>${esc(p.label)}</td>
+                                <td>${fmtMaund(p.maund)}</td>
+                                <td>৳${fmt(p.value)}</td>
+                            </tr>
+                            ${p.rows.map(r => `
+                            <tr class="rv-variety">
+                                <td>${esc(r.name)}</td>
+                                <td>${fmtMaund(r.maund)}</td>
+                                <td>৳${fmt(r.value)}</td>
+                            </tr>`).join('')}
+                        `).join('')}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    `;
 }
 
 // ---------- Purchase Report ----------
@@ -277,6 +392,8 @@ async function renderSalesReport() {
 
 
 
+
+
 // ---------- Expense Report ----------
 async function renderExpenseReport() {
     const data = await getExpenseReport(currentStartDate, currentEndDate);
@@ -378,7 +495,6 @@ async function renderProfitReport() {
                 <td style="color:${profitColor}; font-weight:700;">৳${fmt(profit)}</td>
             </tr>`;
     }).join('');
-
 
     tableContainer.innerHTML = `
         <div class="card-box">
