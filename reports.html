@@ -18,6 +18,15 @@
 <link rel="stylesheet" href="css/purchases.css">
 <link rel="stylesheet" href="css/dashboard.css">
 <link rel="stylesheet" href="css/reports.css">
+<style>
+    /* Daily / Weekly / Monthly switch for the variety-wise reports (same look as the quick-range buttons) */
+    .group-btn { padding: 8px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-secondary); font-size: 12px; font-weight: 600; cursor: pointer; transition: var(--transition); }
+    .group-btn.active { background: var(--color-primary); color: #fff; border-color: var(--color-primary); }
+    .rv-period td { background: var(--bg-primary); font-weight: 800; color: var(--text-primary); }
+    .rv-variety td:first-child { padding-left: 26px; color: var(--text-secondary); }
+    .rv-total td { font-weight: 800; background: rgba(37, 99, 235, 0.08); }
+    .rv-note { font-size: 12px; color: var(--text-secondary); margin: 0 0 14px; }
+</style>
 </head>
 <body>
 
@@ -37,7 +46,9 @@
                     
                     <select id="reportType">
                         <option value="purchase">Purchase Report</option>
+                        <option value="purchase_variety">Purchase by Variety (জাতভিত্তিক ক্রয়)</option>
                         <option value="sales">Sales Report</option>
+                        <option value="sales_variety">Sales by Variety (জাতভিত্তিক বিক্রয়)</option>
                         <option value="expense">Expense Report</option>
                         <option value="owners_drawing">Owner's Drawings</option>
                         <option value="profit">Profit & Loss</option>
@@ -57,6 +68,15 @@
                         <button type="button" class="quick-range-btn" data-range="week">This Week</button>
                         <button type="button" class="quick-range-btn active" data-range="month">This Month</button>
                         <button type="button" class="quick-range-btn" data-range="year">This Year</button>
+                    </div>
+                </div>
+
+                <div class="filter-group" id="groupByGroup" style="display:none;">
+                    <label>Group By</label>
+                    <div class="quick-range-btns">
+                        <button type="button" class="group-btn active" data-group="daily">Daily</button>
+                        <button type="button" class="group-btn" data-group="weekly">Weekly</button>
+                        <button type="button" class="group-btn" data-group="monthly">Monthly</button>
                     </div>
                 </div>
 
