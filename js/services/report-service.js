@@ -7,24 +7,30 @@ import { fetchAllRows } from '../utils/fetch-all.js';
 
 
 
-export async function getPurchaseReport(startDate, endDate) {
-    return fetchAllRows(() => supabase
-        .from('purchases')
-        .select('*, farmers(id, name, village), warehouses(name), paddy_varieties(name)')
-        .gte('purchase_date', startDate)
-        .lte('purchase_date', endDate)
-        .order('purchase_date', { ascending: false })
-        .order('id'));
+// varietyId (optional): only that paddy variety. Leave it out for all varieties.
+export async function getPurchaseReport(startDate, endDate, varietyId = null) {
+    return fetchAllRows(() => {
+        let query = supabase
+            .from('purchases')
+            .select('*, farmers(id, name, village), warehouses(name), paddy_varieties(name)')
+            .gte('purchase_date', startDate)
+            .lte('purchase_date', endDate);
+        if (varietyId) query = query.eq('paddy_variety_id', varietyId);
+        return query.order('purchase_date', { ascending: false }).order('id');
+    });
 }
 
-export async function getSalesReport(startDate, endDate) {
-    return fetchAllRows(() => supabase
-        .from('sales')
-        .select('*, buyers(id, name, buyer_type), warehouses(name), paddy_varieties(name)')
-        .gte('sale_date', startDate)
-        .lte('sale_date', endDate)
-        .order('sale_date', { ascending: false })
-        .order('id'));
+// varietyId (optional): only that paddy variety. Leave it out for all varieties.
+export async function getSalesReport(startDate, endDate, varietyId = null) {
+    return fetchAllRows(() => {
+        let query = supabase
+            .from('sales')
+            .select('*, buyers(id, name, buyer_type), warehouses(name), paddy_varieties(name)')
+            .gte('sale_date', startDate)
+            .lte('sale_date', endDate);
+        if (varietyId) query = query.eq('paddy_variety_id', varietyId);
+        return query.order('sale_date', { ascending: false }).order('id');
+    });
 }
 
 export async function getExpenseReport(startDate, endDate) {
