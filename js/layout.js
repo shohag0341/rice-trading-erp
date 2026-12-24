@@ -28,6 +28,7 @@ const NAV_ITEMS = [
         ]
     },
     { icon: 'fa-magnifying-glass-chart', label: 'Analytics', href: 'analytics.html', page: 'analytics' },
+    { icon: 'fa-wand-magic-sparkles', label: 'Smart Query', href: 'smart-query.html', page: 'smart-query' },
     
     
     { section: 'System' },
