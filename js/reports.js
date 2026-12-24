@@ -390,6 +390,8 @@ async function renderProfitReport() {
     const report = await getProfitReport(currentStartDate, currentEndDate);
 
 
+
+
     summaryGrid.innerHTML = `
         <div class="summary-mini-card"><div class="summary-mini-label">Total Revenue</div><div class="summary-mini-value">৳${fmt(report.totalRevenue)}</div></div>
         <div class="summary-mini-card"><div class="summary-mini-label">Cost of Goods</div><div class="summary-mini-value">৳${fmt(report.totalCogs)}</div></div>
@@ -582,6 +584,7 @@ const urlRange = urlParams.get('range');
 if (urlReportType) {
     reportTypeSelect.value = urlReportType;
     currentReportType = urlReportType;
+    updateVarietyFilterVisibility();
 }
 
 const targetRange = urlRange || 'month';
