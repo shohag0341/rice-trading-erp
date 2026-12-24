@@ -423,4 +423,152 @@ export async function queryInvoiceProfit({ start, end }) {
             const maund = Number(r.maund) || 0;
             const profit = Number(r.net_profit) || 0;
             return {
-    
+                invoice_no: r.invoice_no,
+                sale_date: r.sale_date,
+                buyer: r.buyers?.name || '-',
+                variety: r.paddy_varieties?.name || '-',
+                maund: round3(maund),
+                net_amount: Number(r.net_amount) || 0,
+                profit: round2(profit),
+                perMaund: maund > 0 ? round2(profit / maund) : 0
+            };
+        })
+        .sort((a, b) => b.profit - a.profit);
+
+    const totalProfit = round2(list.reduce((s, r) => s + r.profit, 0));
+    const totalMaund = list.reduce((s, r) => s + r.maund, 0);
+    const best = list[0];
+    const worst = list[list.length - 1];
+
+    return {
+        summary: [
+            { label: 'চালান সংখ্যা', value: list.length, type: 'int' },
+            { label: 'মোট লাভ (বিক্রয় থেকে)', value: totalProfit, type: 'money' },
+            { label: 'গড় লাভ / চালান', value: round2(totalProfit / list.length), type: 'money' },
+            { label: 'গড় লাভ / মণ', value: totalMaund > 0 ? round2(totalProfit / totalMaund) : 0, type: 'money' },
+            { label: 'সবচেয়ে বেশি লাভ', value: `${best.invoice_no} (৳${best.profit})`, type: 'text' },
+            { label: 'সবচেয়ে কম লাভ', value: `${worst.invoice_no} (৳${worst.profit})`, type: 'text' }
+        ],
+        sections: [{
+            title: 'চালান (বেশি লাভ আগে)',
+            columns: [
+                { key: 'invoice_no', label: 'চালান', type: 'text' },
+                { key: 'sale_date', label: 'তারিখ', type: 'date' },
+                { key: 'buyer', label: 'ক্রেতা', type: 'text' },
+                { key: 'variety', label: 'জাত', type: 'text' },
+                { key: 'maund', label: 'মণ', type: 'maund' },
+                { key: 'net_amount', label: 'নেট', type: 'money' },
+                { key: 'profit', label: 'লাভ', type: 'money' },
+                { key: 'perMaund', label: 'লাভ/মণ', type: 'money' }
+            ],
+            rows: list
+        }],
+        note: 'প্রতিটা চালানের লাভ বিক্রির সময়ের গড় ক্রয়মূল্য ধরে হিসাব করা। স্টক Loss/Gain এখানে ধরা হয়নি।'
+    };
+}
+
+// ====================================================================
+// 8) সবচেয়ে লাভজনক জাত
+// ====================================================================
+export async function queryBestVariety({ start, end }) {
+    const all = await getVarietyBreakdown(start, end);
+    const rows = all.filter(r => r.salesMaund > 0);
+    if (!rows.length) return empty('এই সময়ে কোনো জাতের বিক্রি নেই।');
+
+    const byTotal = [...rows].sort((a, b) => b.totalProfit - a.totalProfit);
+    const byPerMaund = [...rows].sort((a, b) => b.profitPerMaund - a.profitPerMaund);
+
+    return {
+        summary: [
+            { label: 'সবচেয়ে বেশি মোট লাভ', value: `${byTotal[0].variety_name} (৳${round2(byTotal[0].totalProfit)})`, type: 'text' },
+            { label: 'সবচেয়ে বেশি লাভ / মণ', value: `${byPerMaund[0].variety_name} (৳${round2(byPerMaund[0].profitPerMaund)})`, type: 'text' }
+        ],
+        sections: [{
+            title: 'জাতভিত্তিক লাভ (মোট লাভ অনুযায়ী)',
+            columns: [
+                { key: 'variety_name', label: 'জাত', type: 'text' },
+                { key: 'salesMaund', label: 'বিক্রি (মণ)', type: 'maund' },
+                { key: 'avgPurchasePrice', label: 'গড় কেনা ৳/মণ', type: 'money' },
+                { key: 'avgSellingPrice', label: 'গড় বেচা ৳/মণ', type: 'money' },
+                { key: 'totalProfit', label: 'মোট লাভ', type: 'money' },
+                { key: 'profitPerMaund', label: 'লাভ/মণ', type: 'money' }
+            ],
+            rows: byTotal.map(r => ({
+                variety_name: r.variety_name,
+                salesMaund: round3(r.salesMaund),
+                avgPurchasePrice: round2(r.avgPurchasePrice),
+                avgSellingPrice: round2(r.avgSellingPrice),
+                totalProfit: round2(r.totalProfit),
+                profitPerMaund: round2(r.profitPerMaund)
+            }))
+        }],
+        note: 'লাভে স্টক Loss/Gain যুক্ত (Analytics পেজের মতোই)। শুধু যে জাত এই সময়ে বিক্রি হয়েছে সেগুলো দেখানো হয়েছে।'
+    };
+}
+
+// ====================================================================
+// 9) বকেয়া: কৃষকদের দেনা আর ক্রেতাদের পাওনা
+// ====================================================================
+export async function queryDues() {
+    const [purchases, sales] = await Promise.all([
+        fetchAllRows(() => supabase.from('purchases').select('id, farmer_id, gross_amount, amount_paid, farmers(name, village)').order('id')),
+        fetchAllRows(() => supabase.from('sales').select('id, buyer_id, gross_amount, amount_received, buyers(name)').order('id'))
+    ]);
+
+    const group = (rows, idKey, paidKey, nameOf, subOf) => {
+        const map = new Map();
+        rows.forEach(r => {
+            const due = dueOf(r.gross_amount, r[paidKey]);
+            if (due <= 0) return;
+            const key = r[idKey] || 'unknown';
+            if (!map.has(key)) map.set(key, { name: nameOf(r), sub: subOf(r), count: 0, due: 0 });
+            const e = map.get(key);
+            e.count += 1; e.due += due;
+        });
+        return [...map.values()].map(e => ({ ...e, due: round2(e.due) })).sort((a, b) => b.due - a.due);
+    };
+
+    const farmers = group(purchases, 'farmer_id', 'amount_paid', r => r.farmers?.name || 'Unknown', r => r.farmers?.village || '');
+    const buyers = group(sales, 'buyer_id', 'amount_received', r => r.buyers?.name || 'Unknown', () => '');
+
+    const farmerTotal = round2(farmers.reduce((s, e) => s + e.due, 0));
+    const buyerTotal = round2(buyers.reduce((s, e) => s + e.due, 0));
+
+    if (!farmers.length && !buyers.length) return empty('কারো কাছে কোনো বাকি নেই।');
+
+    const sections = [];
+    if (buyers.length) {
+        sections.push({
+            title: 'ক্রেতাদের কাছে আপনার পাওনা',
+            columns: [
+                { key: 'name', label: 'ক্রেতা', type: 'text' },
+                { key: 'count', label: 'চালান', type: 'int' },
+                { key: 'due', label: 'পাওনা', type: 'money' }
+            ],
+            rows: buyers,
+            footer: { name: 'মোট', count: buyers.reduce((s, e) => s + e.count, 0), due: buyerTotal }
+        });
+    }
+    if (farmers.length) {
+        sections.push({
+            title: 'কৃষকদের কাছে আপনার দেনা',
+            columns: [
+                { key: 'name', label: 'কৃষক', type: 'text' },
+                { key: 'sub', label: 'গ্রাম', type: 'text' },
+                { key: 'count', label: 'ক্রয়', type: 'int' },
+                { key: 'due', label: 'দেনা', type: 'money' }
+            ],
+            rows: farmers,
+            footer: { name: 'মোট', sub: '', count: farmers.reduce((s, e) => s + e.count, 0), due: farmerTotal }
+        });
+    }
+
+    return {
+        summary: [
+            { label: 'ক্রেতাদের কাছে পাওনা', value: buyerTotal, type: 'money' },
+            { label: 'কৃষকদের কাছে দেনা', value: farmerTotal, type: 'money' },
+            { label: 'নিট (পাওনা − দেনা)', value: round2(buyerTotal - farmerTotal), type: 'money' }
+        ],
+        sections
+    };
+}
