@@ -190,21 +190,24 @@ export async function deleteDamagedStock(damageId, warehouseId, varietyId, weigh
 
 
 // ---------- Total value of Loss or Gain adjustments in a date range (for P&L) ----------
-async function getInventoryAdjustmentTotalForPeriod(adjustmentType, startDate, endDate) {
-    const { data, error } = await supabase
+async function getInventoryAdjustmentTotalForPeriod(adjustmentType, startDate, endDate, varietyId = null) {
+    let query = supabase
         .from('damaged_stock')
         .select('estimated_loss')
         .eq('adjustment_type', adjustmentType)
         .gte('damage_date', startDate)
         .lte('damage_date', endDate);
+    if (varietyId) query = query.eq('paddy_variety_id', varietyId);
+
+    const { data, error } = await query;
 
     if (error) throw error;
     return data.reduce((sum, row) => sum + Number(row.estimated_loss || 0), 0);
 }
 
 // Total value of Loss adjustments - subtracted from profit (a real loss/expense)
-export async function getInventoryLossesForPeriod(startDate, endDate) {
-    return getInventoryAdjustmentTotalForPeriod('loss', startDate, endDate);
+export async function getInventoryLossesForPeriod(startDate, endDate, varietyId = null) {
+    return getInventoryAdjustmentTotalForPeriod('loss', startDate, endDate, varietyId);
 }
 
 // Total value of Gain adjustments - added to profit as immediate "Other Income",
@@ -212,8 +215,8 @@ export async function getInventoryLossesForPeriod(startDate, endDate) {
 // Gain's value only ever affects the average cost basis used for future COGS -
 // if that basis happens to equal the eventual selling price, the Gain's value
 // never surfaces as recognized profit anywhere.
-export async function getInventoryGainsForPeriod(startDate, endDate) {
-    return getInventoryAdjustmentTotalForPeriod('gain', startDate, endDate);
+export async function getInventoryGainsForPeriod(startDate, endDate, varietyId = null) {
+    return getInventoryAdjustmentTotalForPeriod('gain', startDate, endDate, varietyId);
 }
 
 // Memo total: for Gains recorded at ৳0 (a genuinely free find), the profit isn't
