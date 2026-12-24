@@ -61,6 +61,9 @@
         <header class="top-header" id="topHeader"></header>
 
         <main class="page-content">
+            <!-- Shown only if the page's JavaScript could not start (a file missing or in the wrong folder) -->
+            <div id="sqBootError" style="display:none; background:rgba(220,38,38,0.08); border:1px solid rgba(220,38,38,0.35); color:var(--text-primary); border-radius:12px; padding:14px 16px; margin-bottom:16px; font-size:13px; line-height:1.6;"></div>
+
             <div class="sq-search">
                 <i class="fa-solid fa-magnifying-glass"></i>
                 <input type="text" id="sqSearch" placeholder="প্রশ্ন খুঁজুন... (যেমন: স্টক, খরচ, লাভ, মূলধন)">
@@ -86,5 +89,55 @@
 <div class="toast-container" id="toastContainer"></div>
 
 <script type="module" src="js/smart-query.js"></script>
+
+<script>
+// Self-check: if the page cannot start, say clearly which file is missing instead of showing a blank page.
+(function () {
+    var REQUIRED = [
+        'js/smart-query.js', 'js/services/smart-query-service.js', 'js/services/report-service.js',
+        'js/utils/fetch-all.js', 'js/utils/date-format.js', 'js/layout.js',
+        'js/components/searchable-select.js', 'js/services/purchase-service.js',
+        'js/services/inventory-service.js', 'js/services/analytics-service.js',
+        'js/services/dashboard-service.js', 'js/services/sale-service.js', 'js/services/settings-service.js'
+    ];
+    var shown = false;
+
+    function show(reason) {
+        if (shown) return;
+        shown = true;
+        var box = document.getElementById('sqBootError');
+        box.style.display = 'block';
+        box.innerHTML = '<strong>পেজটি চালু হয়নি।</strong><div id="sqBootDetail">ফাইল যাচাই করা হচ্ছে...</div>';
+
+        Promise.all(REQUIRED.map(function (path) {
+            return fetch(path, { cache: 'no-store' }).then(function (r) {
+                var type = r.headers.get('content-type') || '';
+                return (r.ok && /javascript/i.test(type)) ? null : path + ' (' + (r.ok ? 'ভুল ধরনের ফাইল' : r.status) + ')';
+            }).catch(function () { return path + ' (লোড হয়নি)'; });
+        })).then(function (results) {
+            var missing = results.filter(Boolean);
+            document.getElementById('sqBootDetail').textContent = missing.length
+                ? 'এই ফাইলগুলো পাওয়া যায়নি বা ভুল জায়গায় আছে: ' + missing.join(' , ')
+                : 'সব ফাইল আছে, কিন্তু পেজ শুরু হয়নি (' + reason + ')। রিফ্রেশ করে আবার দেখুন।';
+        });
+    }
+
+    window.addEventListener('error', function (e) { show(e.message || 'script error'); });
+    window.addEventListener('unhandledrejection', function (e) { show(String((e.reason && e.reason.message) || e.reason)); });
+    var moduleTag = document.querySelector('script[type="module"]');
+    if (moduleTag) moduleTag.addEventListener('error', function () { show('module load failed'); });
+
+    // Nothing drawn after 8 seconds -> run the check too. Hide the message again if the page does start.
+    setTimeout(function () {
+        if (!document.getElementById('sqList').children.length) show('খুব দেরি হচ্ছে');
+    }, 8000);
+    var timer = setInterval(function () {
+        if (document.getElementById('sqList').children.length) {
+            document.getElementById('sqBootError').style.display = 'none';
+            clearInterval(timer);
+        }
+    }, 500);
+})();
+</script>
 </body>
 </html>
