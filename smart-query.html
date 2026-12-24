@@ -91,7 +91,8 @@
 <script type="module" src="js/smart-query.js"></script>
 
 <script>
-// Self-check: if the page cannot start, say clearly which file is missing instead of showing a blank page.
+// Self-check: if the page cannot start, say clearly WHICH file is missing or cut off,
+// instead of showing a blank page.
 (function () {
     var REQUIRED = [
         'js/smart-query.js', 'js/services/smart-query-service.js', 'js/services/report-service.js',
@@ -100,8 +101,36 @@
         'js/services/inventory-service.js', 'js/services/analytics-service.js',
         'js/services/dashboard-service.js', 'js/services/sale-service.js', 'js/services/settings-service.js'
     ];
-    var shown = false;
+    // The last characters each newly delivered file must end with (a cut-off file will not)
+    var TAILS = {"js/smart-query.js": "tartId)) openQuery(startId);", "js/services/smart-query-service.js": "],\n        sections\n    };\n}", "js/services/report-service.js": "ry.length\n        }\n    };\n}", "js/layout.js": "    return currentProfile;\n}", "js/reports.js": "\"${targetRange}\"]`).click();"};
 
+    // parse-only syntax check of an ES-module file (never runs it)
+    function checkSyntax(code) {
+        var stripped = code
+            .replace(/import\s*\{[^}]*\}\s*from\s*['"][^'"]+['"]\s*;?/g, '')
+            .replace(/import\s+[\w$*\s,]+from\s*['"][^'"]+['"]\s*;?/g, '')
+            .replace(/^(\s*)export\s*\{[^}]*\}\s*;?/gm, '$1')
+            .replace(/^(\s*)export\s+(async\s+function|function|const|let|class)\b/gm, '$1$2');
+        try {
+            var AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+            new AsyncFunction(stripped);
+            return null;
+        } catch (e) {
+            return e.message;
+        }
+    }
+
+    // Returns a short problem text, or null when the file looks fine
+    function inspectFile(path, status, contentType, text) {
+        if (status !== 200) return 'পাওয়া যায়নি (' + status + ')';
+        if (!/javascript/i.test(contentType || '')) return 'ভুল ধরনের ফাইল';
+        var syntax = checkSyntax(text);
+        if (syntax) return 'ফাইল অসম্পূর্ণ বা ভুল (' + syntax + ')';
+        if (TAILS[path] && text.trimEnd().slice(-TAILS[path].length) !== TAILS[path]) return 'ফাইলের শেষ অংশ নেই (অসম্পূর্ণ)';
+        return null;
+    }
+
+    var shown = false;
     function show(reason) {
         if (shown) return;
         shown = true;
@@ -111,18 +140,23 @@
 
         Promise.all(REQUIRED.map(function (path) {
             return fetch(path, { cache: 'no-store' }).then(function (r) {
-                var type = r.headers.get('content-type') || '';
-                return (r.ok && /javascript/i.test(type)) ? null : path + ' (' + (r.ok ? 'ভুল ধরনের ফাইল' : r.status) + ')';
-            }).catch(function () { return path + ' (লোড হয়নি)'; });
+                return r.text().then(function (text) {
+                    var problem = inspectFile(path, r.status, r.headers.get('content-type'), text);
+                    return problem ? path + ' → ' + problem : null;
+                });
+            }).catch(function () { return path + ' → লোড হয়নি'; });
         })).then(function (results) {
-            var missing = results.filter(Boolean);
-            document.getElementById('sqBootDetail').textContent = missing.length
-                ? 'এই ফাইলগুলো পাওয়া যায়নি বা ভুল জায়গায় আছে: ' + missing.join(' , ')
-                : 'সব ফাইল আছে, কিন্তু পেজ শুরু হয়নি (' + reason + ')। রিফ্রেশ করে আবার দেখুন।';
+            var bad = results.filter(Boolean);
+            document.getElementById('sqBootDetail').textContent = bad.length
+                ? 'সমস্যা পাওয়া গেছে: ' + bad.join('  |  ')
+                : 'সব ফাইল ঠিক আছে, কিন্তু পেজ শুরু হয়নি (' + reason + ')। রিফ্রেশ করে আবার দেখুন।';
         });
     }
 
-    window.addEventListener('error', function (e) { show(e.message || 'script error'); });
+    window.addEventListener('error', function (e) {
+        var where = e.filename ? e.filename.split('/').slice(-3).join('/') + (e.lineno ? ' লাইন ' + e.lineno : '') + ': ' : '';
+        show(where + (e.message || 'script error'));
+    });
     window.addEventListener('unhandledrejection', function (e) { show(String((e.reason && e.reason.message) || e.reason)); });
     var moduleTag = document.querySelector('script[type="module"]');
     if (moduleTag) moduleTag.addEventListener('error', function () { show('module load failed'); });
