@@ -1,42 +1,40 @@
 // Handles fetching filtered report data for Purchases, Sales, Expenses, Profit
 import { supabase } from './supabase-client.js';
 import { getInventoryLossesForPeriod, getInventoryGainsForPeriod, getFreeGainMemoValueForPeriod } from './inventory-service.js';
-import { toLocalISODate } from '../utils/date-format.js';
+import { toLocalISODate, formatDate } from '../utils/date-format.js';
+import { fetchAllRows } from '../utils/fetch-all.js';
+
+
+
 
 export async function getPurchaseReport(startDate, endDate) {
-    const { data, error } = await supabase
+    return fetchAllRows(() => supabase
         .from('purchases')
         .select('*, farmers(id, name, village), warehouses(name), paddy_varieties(name)')
         .gte('purchase_date', startDate)
         .lte('purchase_date', endDate)
-        .order('purchase_date', { ascending: false });
-
-    if (error) throw error;
-    return data;
+        .order('purchase_date', { ascending: false })
+        .order('id'));
 }
 
 export async function getSalesReport(startDate, endDate) {
-    const { data, error } = await supabase
+    return fetchAllRows(() => supabase
         .from('sales')
         .select('*, buyers(id, name, buyer_type), warehouses(name), paddy_varieties(name)')
         .gte('sale_date', startDate)
         .lte('sale_date', endDate)
-        .order('sale_date', { ascending: false });
-
-    if (error) throw error;
-    return data;
+        .order('sale_date', { ascending: false })
+        .order('id'));
 }
 
 export async function getExpenseReport(startDate, endDate) {
-    const { data, error } = await supabase
+    return fetchAllRows(() => supabase
         .from('expenses')
         .select('*, warehouses(name)')
         .gte('expense_date', startDate)
         .lte('expense_date', endDate)
-        .order('expense_date', { ascending: false });
-
-    if (error) throw error;
-    return data;
+        .order('expense_date', { ascending: false })
+        .order('id'));
 }
 
 // Owner's Drawings - Cash Out entries categorized as personal/household use.
@@ -76,9 +74,9 @@ export async function getProfitReport(startDate, endDate) {
     return { sales, expenses, totalRevenue, totalCogs, totalExpenses, totalInventoryLoss, totalInventoryGain, freeGainMemoValue, grossProfit, netProfit };
 }
 
-// Utility: get ISO date string ranges for quick filters.
-// Uses the device's LOCAL calendar date (not UTC), so "today", "this month"
-// and "this year" are correct in Bangladesh even between 12 AM and 6 AM.
+
+
+// Utility: get ISO date string ranges for quick filters
 export function getDateRange(rangeType) {
     const today = new Date();
     const format = (d) => toLocalISODate(d);
@@ -107,6 +105,9 @@ export function getDateRange(rangeType) {
             return { start: format(today), end: format(today) };
     }
 }
+
+
+
 
 // ---------- Combined Cost Report (Purchase + Sales operational costs, kept separate) ----------
 export async function getCombinedCostReport(startDate, endDate) {
@@ -143,5 +144,110 @@ export async function getCombinedCostReport(startDate, endDate) {
     return {
         purchaseCosts, salesCosts, expensesByCategory,
         totalPurchaseCost, totalSalesCost, totalOperatingExpense, grandTotal
+    };
+}
+
+
+// ---------- Variety-wise report (purchases or sales), grouped by day / week / month ----------
+// Pure function (no database access): feed it the rows from getPurchaseReport / getSalesReport.
+//   options.dateField : 'purchase_date' | 'sale_date'
+//   options.netField  : 'net_cost' | 'net_amount'
+//   options.groupBy   : 'daily' | 'weekly' | 'monthly'
+//   options.rangeStart / rangeEnd : 'YYYY-MM-DD' (weekly labels are clipped to this range)
+// Value = gross_amount (the paddy price itself, before extra costs / commission).
+export function buildVarietyReport(rows, { dateField, netField, groupBy, rangeStart, rangeEnd }) {
+    const round2 = (n) => Math.round(n * 100) / 100;
+    const round3 = (n) => Math.round(n * 1000) / 1000;
+    const parseDay = (str) => {
+        const [y, m, d] = String(str).slice(0, 10).split('-').map(Number);
+        return new Date(y, m - 1, d);
+    };
+
+    const varieties = new Map(); // variety id -> totals for the whole range
+    const periods = new Map();   // period key -> totals + per-variety rows
+
+    for (const r of rows) {
+        const varietyId = r.paddy_variety_id || 'unknown';
+        const varietyName = r.paddy_varieties?.name || 'Unknown';
+        const maund = Number(r.maund) || 0;
+        const value = Number(r.gross_amount) || 0;
+        const net = Number(r[netField]) || 0;
+
+        // ---- whole-range totals per variety ----
+        if (!varieties.has(varietyId)) varieties.set(varietyId, { id: varietyId, name: varietyName, maund: 0, value: 0, net: 0 });
+        const v = varieties.get(varietyId);
+        v.maund += maund; v.value += value; v.net += net;
+
+        // ---- which period does this row belong to? ----
+        const day = parseDay(r[dateField]);
+        let key, label;
+
+        if (groupBy === 'weekly') {
+            const weekStart = new Date(day);
+            weekStart.setDate(day.getDate() - day.getDay()); // week starts on Sunday, like the rest of the app
+            const weekEnd = new Date(weekStart);
+            weekEnd.setDate(weekStart.getDate() + 6);
+
+            key = toLocalISODate(weekStart);
+            const from = key < rangeStart ? rangeStart : key;
+            const toRaw = toLocalISODate(weekEnd);
+            const to = toRaw > rangeEnd ? rangeEnd : toRaw;
+            label = `${formatDate(from)} → ${formatDate(to)}`;
+        } else if (groupBy === 'monthly') {
+            key = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}`;
+            label = day.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+        } else {
+            key = toLocalISODate(day);
+            label = formatDate(key);
+        }
+
+        if (!periods.has(key)) periods.set(key, { key, label, maund: 0, value: 0, rows: new Map() });
+        const p = periods.get(key);
+        p.maund += maund; p.value += value;
+
+        if (!p.rows.has(varietyId)) p.rows.set(varietyId, { id: varietyId, name: varietyName, maund: 0, value: 0 });
+        const pr = p.rows.get(varietyId);
+        pr.maund += maund; pr.value += value;
+    }
+
+    const totalMaund = [...varieties.values()].reduce((s, v) => s + v.maund, 0);
+    const totalValue = [...varieties.values()].reduce((s, v) => s + v.value, 0);
+    const totalNet = [...varieties.values()].reduce((s, v) => s + v.net, 0);
+
+    const summary = [...varieties.values()]
+        .map(v => ({
+            id: v.id,
+            name: v.name,
+            maund: round3(v.maund),
+            value: round2(v.value),
+            net: round2(v.net),
+            avg: v.maund > 0 ? round2(v.value / v.maund) : 0,
+            share: totalMaund > 0 ? (v.maund / totalMaund) * 100 : 0
+        }))
+        .sort((a, b) => b.maund - a.maund);
+
+    const periodList = [...periods.values()]
+        .sort((a, b) => (a.key < b.key ? 1 : -1)) // newest first
+        .map(p => ({
+            key: p.key,
+            label: p.label,
+            maund: round3(p.maund),
+            value: round2(p.value),
+            rows: [...p.rows.values()]
+                .map(x => ({ id: x.id, name: x.name, maund: round3(x.maund), value: round2(x.value) }))
+                .sort((a, b) => b.maund - a.maund)
+        }));
+
+    return {
+        summary,
+        periods: periodList,
+        totals: {
+            transactions: rows.length,
+            maund: round3(totalMaund),
+            value: round2(totalValue),
+            net: round2(totalNet),
+            avg: totalMaund > 0 ? round2(totalValue / totalMaund) : 0,
+            varietyCount: summary.length
+        }
     };
 }
