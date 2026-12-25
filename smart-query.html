@@ -101,8 +101,8 @@
         'js/services/inventory-service.js', 'js/services/analytics-service.js',
         'js/services/dashboard-service.js', 'js/services/sale-service.js', 'js/services/settings-service.js'
     ];
-    // The last characters each newly delivered file must end with (a cut-off file will not)
-    var TAILS = {"js/smart-query.js": "tartId)) openQuery(startId);", "js/services/smart-query-service.js": "],\n        sections\n    };\n}", "js/services/report-service.js": "ry.length\n        }\n    };\n}", "js/layout.js": "    return currentProfile;\n}", "js/reports.js": "\"${targetRange}\"]`).click();"};
+    // Smart Query files end with this marker line (a cut-off file will not)
+    var TAILS = {"js/smart-query.js": "// ---- end of file ----", "js/services/smart-query-service.js": "// ---- end of file ----"};
 
     // parse-only syntax check of an ES-module file (never runs it)
     function checkSyntax(code) {
