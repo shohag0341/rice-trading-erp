@@ -13,7 +13,7 @@
 import { supabase } from './supabase-client.js';
 import { fetchAllRows } from '../utils/fetch-all.js';
 import { toLocalISODate } from '../utils/date-format.js';
-import { getPurchaseReport, getSalesReport, getCombinedCostReport, buildVarietyReport } from './report-service.js';
+import { getPurchaseReport, getSalesReport, getExpenseReport, getCombinedCostReport, buildVarietyReport } from './report-service.js';
 import { getInventoryLossesForPeriod, getInventoryGainsForPeriod } from './inventory-service.js';
 import { getAverageCostPerMaund } from './sale-service.js';
 import { getCashBalance } from './dashboard-service.js';
@@ -166,7 +166,8 @@ export async function loadStockRows(varietyId = null) {
         maund: Number(r.current_maund),
         kg: Number(r.current_weight_kg),
         avgCost: costs[i],
-        value: Number(r.current_maund) * costs[i]
+        value: Number(r.current_maund) * costs[i],
+        kgPerMaund
     }));
 }
 
@@ -659,6 +660,333 @@ export async function queryAdvances({ start, end, farmerId, periodKey }) {
         ],
         sections,
         note: 'বাকি = মোট দেওয়া − ফেরত − ধানের দামে কাটা। সময় বদলালে শুধু "এই সময়ে" কার্ড আর লেনদেনের তালিকা বদলায়; কৃষকভিত্তিক বাকি সবসময় বর্তমান অবস্থা দেখায়।'
+    };
+}
+
+
+// ====================================================================
+// STOCK AGE  (FIFO: the oldest paddy is assumed to be sold first)
+// ====================================================================
+const AGE_BUCKETS = [
+    { key: 'b1', label: '০–১৫ দিন', from: 0, to: 15 },
+    { key: 'b2', label: '১৬–৩০ দিন', from: 16, to: 30 },
+    { key: 'b3', label: '৩১–৬০ দিন', from: 31, to: 60 },
+    { key: 'b4', label: '৬১+ দিন', from: 61, to: Infinity }
+];
+const bucketOf = (age) => AGE_BUCKETS.find(b => age >= b.from && age <= b.to);
+
+const dayNumber = (isoDate) => {
+    const [y, m, d] = String(isoDate).slice(0, 10).split('-').map(Number);
+    return Math.round(new Date(y, m - 1, d).getTime() / 86400000);
+};
+
+// Rebuilds, for every warehouse + variety that has stock, the lots that are still in the
+// godown (date they came in + kg), by replaying all stock movements in date order:
+// every outgoing movement (sale, loss) removes paddy from the OLDEST lot first.
+async function loadStockLots(varietyId = null) {
+    const stock = await loadStockRows(varietyId);
+    if (!stock.length) return { stock, lots: [] };
+
+    const combos = new Set(stock.map(r => `${r.warehouse_id}|${r.variety_id}`));
+
+    const [movements, purchases, sales, damages] = await Promise.all([
+        fetchAllRows(() => supabase.from('stock_movements')
+            .select('warehouse_id, paddy_variety_id, weight_kg, movement_type, reference_purchase_id, reference_sale_id, reference_damage_id, created_at')
+            .order('created_at', { ascending: true }).order('id')),
+        fetchAllRows(() => supabase.from('purchases').select('id, purchase_date').order('id')),
+        fetchAllRows(() => supabase.from('sales').select('id, sale_date').order('id')),
+        fetchAllRows(() => supabase.from('damaged_stock').select('id, damage_date').order('id'))
+    ]);
+
+    const purchaseDate = new Map(purchases.map(p => [p.id, p.purchase_date]));
+    const saleDate = new Map(sales.map(x => [x.id, x.sale_date]));
+    const damageDate = new Map(damages.map(x => [x.id, x.damage_date]));
+
+    // The date a movement really belongs to (not the day it was typed in)
+    const dateOf = (m) =>
+        purchaseDate.get(m.reference_purchase_id) ||
+        saleDate.get(m.reference_sale_id) ||
+        damageDate.get(m.reference_damage_id) ||
+        toLocalISODate(new Date(m.created_at));
+
+    const byCombo = new Map();
+    movements.forEach(m => {
+        const key = `${m.warehouse_id}|${m.paddy_variety_id}`;
+        if (!combos.has(key)) return;
+        if (!byCombo.has(key)) byCombo.set(key, []);
+        byCombo.get(key).push({ date: dateOf(m), kg: Number(m.weight_kg), created: m.created_at });
+    });
+
+    const today = dayNumber(toLocalISODate(new Date()));
+    const lots = [];
+
+    stock.forEach(row => {
+        const events = (byCombo.get(`${row.warehouse_id}|${row.variety_id}`) || [])
+            .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (b.kg > 0) - (a.kg > 0) || (a.created < b.created ? -1 : 1)));
+
+        const open = []; // lots still in the godown, oldest first
+        events.forEach(ev => {
+            if (ev.kg > 0) {
+                open.push({ date: ev.date, kg: ev.kg });
+            } else {
+                let toRemove = -ev.kg;
+                while (toRemove > 0.0001 && open.length) {
+                    const take = Math.min(open[0].kg, toRemove);
+                    open[0].kg -= take;
+                    toRemove -= take;
+                    if (open[0].kg <= 0.0001) open.shift();
+                }
+            }
+        });
+
+        open.forEach(l => lots.push({
+            warehouse_id: row.warehouse_id,
+            warehouse: row.warehouse,
+            variety_id: row.variety_id,
+            variety: row.variety,
+            kg: l.kg,
+            maund: l.kg / row.kgPerMaund,
+            age: Math.max(0, today - dayNumber(l.date)),
+            date: l.date,
+            avgCost: row.avgCost
+        }));
+    });
+
+    return { stock, lots };
+}
+
+const lotValue = (l) => l.maund * l.avgCost;
+
+// ---- স্টকের বয়স ----
+
+export async function queryStockAge({ varietyId }) {
+    const { lots } = await loadStockLots(varietyId || null);
+    if (!lots.length) return empty(varietyId ? 'এই জাতের কোনো স্টক নেই।' : 'গুদামে কোনো স্টক নেই।');
+
+    const totalMaund = lots.reduce((s, l) => s + l.maund, 0);
+    const totalKg = lots.reduce((s, l) => s + l.kg, 0);
+    const avgAge = totalKg > 0 ? lots.reduce((s, l) => s + l.age * l.kg, 0) / totalKg : 0;
+    const oldest = lots.reduce((a, b) => (b.age > a.age ? b : a));
+    const old = lots.filter(l => l.age >= 61);
+    const oldMaund = old.reduce((s, l) => s + l.maund, 0);
+    const oldValue = old.reduce((s, l) => s + lotValue(l), 0);
+
+    // Age groups
+    const bucketRows = AGE_BUCKETS.map(b => {
+        const inB = lots.filter(l => bucketOf(l.age).key === b.key);
+        const md = inB.reduce((s, l) => s + l.maund, 0);
+        return { label: b.label, maund: round3(md), share: totalMaund > 0 ? (md / totalMaund) * 100 : 0, value: round2(inB.reduce((s, l) => s + lotValue(l), 0)) };
+    });
+
+    // Per warehouse + variety
+    const combos = new Map();
+    lots.forEach(l => {
+        const key = `${l.warehouse_id}|${l.variety_id}`;
+        if (!combos.has(key)) combos.set(key, { warehouse: l.warehouse, variety: l.variety, total: 0, kg: 0, ageKg: 0, oldest: 0, b1: 0, b2: 0, b3: 0, b4: 0 });
+        const c = combos.get(key);
+        c.total += l.maund; c.kg += l.kg; c.ageKg += l.age * l.kg;
+        c.oldest = Math.max(c.oldest, l.age);
+        c[bucketOf(l.age).key] += l.maund;
+    });
+    const comboRows = [...combos.values()]
+        .map(c => ({ warehouse: c.warehouse, variety: c.variety, total: round3(c.total), b1: round3(c.b1), b2: round3(c.b2), b3: round3(c.b3), b4: round3(c.b4), oldest: c.oldest, avgAge: Math.round(c.ageKg / c.kg) }))
+        .sort((a, b) => b.oldest - a.oldest);
+
+    return {
+        summary: [
+            { label: 'মোট স্টক', value: round3(totalMaund), type: 'maund' },
+            { label: 'গড় বয়স (দিন)', value: Math.round(avgAge), type: 'int' },
+            { label: 'সবচেয়ে পুরনো স্টক', value: `${oldest.age} দিন (${oldest.variety}, ${oldest.warehouse})`, type: 'text' },
+            { label: '৬১+ দিনের স্টক', value: round3(oldMaund), type: 'maund' },
+            { label: '৬১+ দিনের স্টকের মূল্য', value: round2(oldValue), type: 'money' }
+        ],
+        sections: [
+            {
+                title: 'বয়সের ভাগ',
+                columns: [
+                    { key: 'label', label: 'বয়স', type: 'text' },
+                    { key: 'maund', label: 'মণ', type: 'maund' },
+                    { key: 'share', label: 'ভাগ', type: 'percent' },
+                    { key: 'value', label: 'মূল্য', type: 'money' }
+                ],
+                rows: bucketRows,
+                footer: { label: 'মোট', maund: round3(totalMaund), share: 100, value: round2(bucketRows.reduce((s, r) => s + r.value, 0)) }
+            },
+            {
+                title: 'জাত ও গুদাম অনুযায়ী (পুরনো আগে)',
+                columns: [
+                    { key: 'variety', label: 'জাত', type: 'text' },
+                    { key: 'warehouse', label: 'গুদাম', type: 'text' },
+                    { key: 'total', label: 'মোট মণ', type: 'maund' },
+                    { key: 'b1', label: '০–১৫', type: 'maund' },
+                    { key: 'b2', label: '১৬–৩০', type: 'maund' },
+                    { key: 'b3', label: '৩১–৬০', type: 'maund' },
+                    { key: 'b4', label: '৬১+', type: 'maund' },
+                    { key: 'oldest', label: 'সবচেয়ে পুরনো (দিন)', type: 'int' },
+                    { key: 'avgAge', label: 'গড় বয়স (দিন)', type: 'int' }
+                ],
+                rows: comboRows
+            }
+        ],
+        note: 'ধরা হয়েছে আগে কেনা ধান আগে বিক্রি হয়েছে (FIFO)। ধান মিশে গেলে আসল ক্রম একটু আলাদা হতে পারে, তাই এটা আনুমানিক। মূল্য ধরা হয়েছে গড় ক্রয়মূল্যে।'
+    };
+}
+
+// ---- ধীরে চলা স্টক ----
+export async function queryOldStock({ days }) {
+    const limit = Number(days) || 30;
+    const [{ lots }, sales] = await Promise.all([
+        loadStockLots(null),
+        fetchAllRows(() => supabase.from('sales').select('id, warehouse_id, paddy_variety_id, sale_date').order('id'))
+    ]);
+    if (!lots.length) return empty('গুদামে কোনো স্টক নেই।');
+
+    const old = lots.filter(l => l.age > limit);
+    if (!old.length) return empty(`কোনো স্টকই ${limit} দিনের বেশি পুরনো নয়। 👍`);
+
+    const lastSale = new Map();
+    sales.forEach(x => {
+        const key = `${x.warehouse_id}|${x.paddy_variety_id}`;
+        if (!lastSale.has(key) || x.sale_date > lastSale.get(key)) lastSale.set(key, x.sale_date);
+    });
+    const today = dayNumber(toLocalISODate(new Date()));
+
+    const combos = new Map();
+    lots.forEach(l => {
+        const key = `${l.warehouse_id}|${l.variety_id}`;
+        if (!combos.has(key)) combos.set(key, { warehouse: l.warehouse, variety: l.variety, total: 0, oldMd: 0, oldValue: 0, oldest: 0, key });
+        const c = combos.get(key);
+        c.total += l.maund;
+        if (l.age > limit) { c.oldMd += l.maund; c.oldValue += lotValue(l); c.oldest = Math.max(c.oldest, l.age); }
+    });
+
+    const rows = [...combos.values()]
+        .filter(c => c.oldMd > 0)
+        .map(c => {
+            const ls = lastSale.get(c.key);
+            return {
+                variety: c.variety, warehouse: c.warehouse,
+                total: round3(c.total), oldMd: round3(c.oldMd), oldValue: round2(c.oldValue), oldest: c.oldest,
+                sinceSale: ls ? Math.max(0, today - dayNumber(ls)) : 'কখনো বিক্রি হয়নি'
+            };
+        })
+        .sort((a, b) => b.oldValue - a.oldValue);
+
+    const totalOldMd = round3(rows.reduce((s, r) => s + r.oldMd, 0));
+    const totalOldValue = round2(rows.reduce((s, r) => s + r.oldValue, 0));
+    const totalStockValue = lots.reduce((s, l) => s + lotValue(l), 0);
+
+    return {
+        summary: [
+            { label: `${limit} দিনের বেশি পুরনো স্টক`, value: totalOldMd, type: 'maund' },
+            { label: 'এতে আটকে থাকা টাকা', value: totalOldValue, type: 'money' },
+            { label: 'মোট স্টকের কত ভাগ', value: totalStockValue > 0 ? (totalOldValue / totalStockValue) * 100 : 0, type: 'percent' },
+            { label: 'সবচেয়ে পুরনো', value: `${Math.max(...rows.map(r => r.oldest))} দিন`, type: 'text' }
+        ],
+        sections: [{
+            title: `${limit} দিনের বেশি পুরনো স্টক (বেশি টাকা আটকে থাকা আগে)`,
+            columns: [
+                { key: 'variety', label: 'জাত', type: 'text' },
+                { key: 'warehouse', label: 'গুদাম', type: 'text' },
+                { key: 'total', label: 'মোট স্টক (মণ)', type: 'maund' },
+                { key: 'oldMd', label: 'পুরনো অংশ (মণ)', type: 'maund' },
+                { key: 'oldValue', label: 'আটকে থাকা টাকা', type: 'money' },
+                { key: 'oldest', label: 'সবচেয়ে পুরনো (দিন)', type: 'int' },
+                { key: 'sinceSale', label: 'শেষ বিক্রি (দিন আগে)', type: 'int' }
+            ],
+            rows,
+            footer: { variety: 'মোট', warehouse: '', total: round3(rows.reduce((s, r) => s + r.total, 0)), oldMd: totalOldMd, oldValue: totalOldValue, oldest: '', sinceSale: '' }
+        }],
+        note: 'বয়স ধরা হয়েছে FIFO নিয়মে (আগে কেনা আগে বিক্রি)। "শেষ বিক্রি" মানে ওই জাত আর গুদামের সর্বশেষ বিক্রির পর কত দিন গেছে।'
+    };
+}
+
+// ====================================================================
+// এই মাস বনাম গত মাস
+// ====================================================================
+async function periodMetrics(start, end) {
+    const [purchases, sales, expenses, loss, gain] = await Promise.all([
+        getPurchaseReport(start, end),
+        getSalesReport(start, end),
+        getExpenseReport(start, end),
+        getInventoryLossesForPeriod(start, end),
+        getInventoryGainsForPeriod(start, end)
+    ]);
+    const sum = (rows, f) => rows.reduce((s, r) => s + (Number(f(r)) || 0), 0);
+    const purchaseSide = sum(purchases, p => Number(p.transport_cost) + Number(p.labour_cost) + Number(p.food_cost) + Number(p.other_expenses));
+    const salesSide = sum(sales, x => Number(x.transport_cost) + Number(x.labour_cost) + Number(x.commission) + Number(x.other_expenses));
+
+    return {
+        purchaseMd: sum(purchases, p => p.maund),
+        purchaseValue: sum(purchases, p => p.gross_amount),
+        salesMd: sum(sales, x => x.maund),
+        salesValue: sum(sales, x => x.gross_amount),
+        profit: sum(sales, x => x.net_profit) - loss + gain,
+        expenses: sum(expenses, e => e.amount) + purchaseSide + salesSide
+    };
+}
+
+export async function queryMonthCompare(now = new Date()) {
+    const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+    const iso = (date) => toLocalISODate(date);
+
+    const cur = { start: iso(new Date(y, m, 1)), end: iso(now) };
+    const prevStart = new Date(y, m - 1, 1);
+    const prevEnd = new Date(y, m, 0);                                        // last day of last month
+    const prevSameEnd = new Date(y, m - 1, Math.min(d, prevEnd.getDate()));   // same day-of-month, last month
+    const prevSame = { start: iso(prevStart), end: iso(prevSameEnd) };
+    const prevFull = { start: iso(prevStart), end: iso(prevEnd) };
+
+    const [a, b, c] = await Promise.all([
+        periodMetrics(cur.start, cur.end),
+        periodMetrics(prevSame.start, prevSame.end),
+        periodMetrics(prevFull.start, prevFull.end)
+    ]);
+
+    const lines = [
+        { label: 'ক্রয় (মণ)', key: 'purchaseMd', type: 'maund' },
+        { label: 'ক্রয়ের মূল্য', key: 'purchaseValue', type: 'money' },
+        { label: 'বিক্রয় (মণ)', key: 'salesMd', type: 'maund' },
+        { label: 'বিক্রয়ের মূল্য', key: 'salesValue', type: 'money' },
+        { label: 'লাভ (Loss/Gain সহ)', key: 'profit', type: 'money' },
+        { label: 'মোট খরচ', key: 'expenses', type: 'money' }
+    ];
+
+    const rows = lines.map(l => {
+        const now_ = a[l.key], before = b[l.key];
+        const diff = now_ - before;
+        return {
+            metric: l.label,
+            cur: { type: l.type, value: l.type === 'maund' ? round3(now_) : round2(now_) },
+            prev: { type: l.type, value: l.type === 'maund' ? round3(before) : round2(before) },
+            diff: { type: l.type, value: l.type === 'maund' ? round3(diff) : round2(diff) },
+            pct: { type: 'percent', value: before !== 0 ? (diff / Math.abs(before)) * 100 : null },
+            full: { type: l.type, value: l.type === 'maund' ? round3(c[l.key]) : round2(c[l.key]) }
+        };
+    });
+
+    const dayText = (r) => `${r.start.slice(8)}-${r.start.slice(5, 7)} থেকে ${r.end.slice(8)}-${r.end.slice(5, 7)}`;
+    const salesPct = b.salesValue !== 0 ? ((a.salesValue - b.salesValue) / b.salesValue) * 100 : null;
+
+    return {
+        summary: [
+            { label: 'তুলনার সময়', value: `এই মাস (${dayText(cur)}) বনাম গত মাস (${dayText(prevSame)})`, type: 'text' },
+            { label: 'বিক্রয় মূল্যের পরিবর্তন', value: salesPct, type: 'percent' },
+            { label: 'লাভের পরিবর্তন', value: round2(a.profit - b.profit), type: 'money' }
+        ],
+        sections: [{
+            title: 'পাশাপাশি তুলনা',
+            columns: [
+                { key: 'metric', label: 'বিষয়', type: 'text' },
+                { key: 'cur', label: 'এই মাস (এখন পর্যন্ত)', type: 'text' },
+                { key: 'prev', label: 'গত মাস (একই দিন পর্যন্ত)', type: 'text' },
+                { key: 'diff', label: 'পরিবর্তন', type: 'text' },
+                { key: 'pct', label: '%', type: 'text' },
+                { key: 'full', label: 'গত মাস (পুরো)', type: 'text' }
+            ],
+            rows
+        }],
+        note: 'ন্যায্য তুলনার জন্য এই মাসের এখন পর্যন্ত দিনগুলোকে গত মাসের একই দিন পর্যন্ত সময়ের সাথে মেলানো হয়েছে। শেষ কলামে গত মাসের পুরো হিসাব আছে। খরচে ক্রয় আর বিক্রয়ের সাথে যুক্ত খরচও ধরা।'
     };
 }
 
