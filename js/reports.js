@@ -7,6 +7,7 @@ import { recordFarmerPayment } from './services/farmer-service.js';
 import { recordBuyerPayment } from './services/buyer-service.js';
 import { formatDate } from './utils/date-format.js';
 import { getAllPaddyVarietiesIncludingInactive } from './services/purchase-service.js';
+import { installPrintHeader } from './components/print-header.js';
 import { getInventoryLossesForPeriod, getInventoryGainsForPeriod } from './services/inventory-service.js';
 
 
@@ -98,7 +99,32 @@ async function loadVarietyOptions() {
 }
 updateVarietyFilterVisibility();
 loadVarietyOptions();
-printBtn.addEventListener('click', () => window.print());
+// ---------- Printing: heading with business name, report title, filters and date ----------
+const REPORT_TITLES = {
+    purchase: 'Purchase Report — ক্রয় রিপোর্ট',
+    sales: 'Sales Report — বিক্রয় রিপোর্ট',
+    expense: 'Expense Report — খরচের রিপোর্ট',
+    owners_drawing: "Owner's Drawings — মালিকের উত্তোলন",
+    profit: 'Profit & Loss Report — লাভ-ক্ষতির রিপোর্ট',
+    costanalysis: 'Cost Analysis — খরচ বিশ্লেষণ'
+};
+
+const fillPrintHeader = installPrintHeader(() => {
+    const lines = [currentStartDate === currentEndDate
+        ? `তারিখ: ${formatDate(currentStartDate)}`
+        : `সময়: ${formatDate(currentStartDate)} থেকে ${formatDate(currentEndDate)}`];
+
+    if (currentReportType === 'purchase' || currentReportType === 'sales') {
+        const select = document.getElementById('varietyFilter');
+        lines.push(`জাত: ${currentVarietyId ? select.options[select.selectedIndex].text : 'সব জাত'}`);
+    }
+    return { title: REPORT_TITLES[currentReportType] || 'Report', lines };
+});
+
+printBtn.addEventListener('click', () => {
+    fillPrintHeader();
+    window.print();
+});
 
 
 
@@ -388,9 +414,6 @@ async function renderOwnersDrawingReport() {
 // ---------- Profit Report ----------
 async function renderProfitReport() {
     const report = await getProfitReport(currentStartDate, currentEndDate);
-
-
-
 
     summaryGrid.innerHTML = `
         <div class="summary-mini-card"><div class="summary-mini-label">Total Revenue</div><div class="summary-mini-value">৳${fmt(report.totalRevenue)}</div></div>
