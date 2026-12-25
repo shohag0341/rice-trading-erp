@@ -1,0 +1,51 @@
+/* Print layout shared by report pages: clean A4 page, business heading, repeating table headers */
+
+/* The heading / footer blocks exist only on paper */
+.print-only { display: none; }
+
+@media print {
+    @page {
+        size: A4;
+        margin: 12mm 10mm 16mm;
+        @bottom-center { content: "Page " counter(page) " / " counter(pages); font-size: 9px; color: #64748b; }
+    }
+
+    .print-only { display: block !important; }
+
+    html, body { background: #fff !important; color: #000 !important; height: auto !important; }
+
+    /* Hide the app chrome */
+    .sidebar, .sidebar-overlay, .top-header, .report-filters, .btn-print, .toast-container { display: none !important; }
+
+    /* Remove the full-screen heights - they were pushing a blank second page */
+    .app-shell, .main-content, .page-content {
+        display: block !important;
+        height: auto !important;
+        min-height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: visible !important;
+    }
+
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; box-shadow: none !important; }
+
+    /* Long tables: repeat the column titles on every page, never split a row */
+    thead { display: table-header-group; }
+    tfoot { display: table-footer-group; }
+    tr { page-break-inside: avoid; }
+
+    /* ---- Heading block ---- */
+    .print-header { margin-bottom: 14px; padding-bottom: 10px; border-bottom: 2px solid #1e293b; }
+    .ph-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+    .ph-name { font-size: 20px; font-weight: 800; color: #0f172a; line-height: 1.2; }
+    .ph-contact { font-size: 11px; color: #475569; margin-top: 3px; }
+    .ph-generated { text-align: right; font-size: 10.5px; color: #334155; line-height: 1.5; white-space: nowrap; }
+    .ph-title { font-size: 16px; font-weight: 800; color: #1e40af; margin: 12px 0 6px; }
+    .ph-filters { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 11.5px; color: #1e293b; }
+    .ph-filters span { font-weight: 600; }
+
+    /* ---- Signatures + page footer ---- */
+    .ph-signatures { display: flex !important; justify-content: space-between; gap: 30px; margin-top: 46px; page-break-inside: avoid; }
+    .ph-sign { flex: 1; text-align: center; font-size: 11px; color: #334155; padding-top: 6px; border-top: 1px solid #475569; }
+    .ph-footer { position: fixed; bottom: 0; left: 0; right: 0; text-align: center; font-size: 9px; color: #94a3b8; }
+}
