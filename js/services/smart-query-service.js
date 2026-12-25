@@ -19,6 +19,7 @@ import { getAverageCostPerMaund } from './sale-service.js';
 import { getCashBalance } from './dashboard-service.js';
 import { getVarietyBreakdown } from './analytics-service.js';
 import { getBusinessSettings } from './settings-service.js';
+import { getAdvanceOverview } from './advance-service.js';
 
 const round2 = (n) => Math.round(n * 100) / 100;
 const round3 = (n) => Math.round(n * 1000) / 1000;
@@ -411,6 +412,7 @@ export async function queryCapitalPosition() {
     };
 }
 
+
 // ====================================================================
 // 7) চালানভিত্তিক লাভ
 // ====================================================================
@@ -572,3 +574,92 @@ export async function queryDues() {
         sections
     };
 }
+
+// ====================================================================
+// 10) কৃষককে অগ্রিম দেওয়া টাকার হিসাব
+// ====================================================================
+const METHOD_LABEL = { cash: 'Cash', bank: 'Bank', mobile_banking: 'Mobile Banking' };
+
+export async function queryAdvances({ start, end, farmerId, periodKey }) {
+    const [overview, entries] = await Promise.all([
+        getAdvanceOverview(),
+        fetchAllRows(() => {
+            let query = supabase
+                .from('farmer_advances')
+                .select('id, farmer_id, entry_type, amount, entry_date, payment_method, remarks, farmers(name, village)')
+                .gte('entry_date', start)
+                .lte('entry_date', end);
+            if (farmerId) query = query.eq('farmer_id', farmerId);
+            return query.order('entry_date', { ascending: false }).order('id');
+        })
+    ]);
+
+    // Position now (all time): one row per farmer who ever received an advance
+    const farmerRows = farmerId ? overview.filter(r => r.farmer_id === farmerId) : overview;
+    if (!farmerRows.length) {
+        return empty(farmerId ? 'এই কৃষককে কোনো অগ্রিম দেওয়া হয়নি।' : 'এখনো কোনো কৃষককে অগ্রিম দেওয়া হয়নি।');
+    }
+
+    const sum = (key) => round2(farmerRows.reduce((s, r) => s + r[key], 0));
+    const holding = farmerRows.filter(r => r.balance > 0);
+    const shownRows = farmerId ? farmerRows : holding;                          // rows drawn in the table
+    const sumShown = (key) => round2(shownRows.reduce((s, r) => s + r[key], 0)); // so the footer matches the table
+
+    // Activity inside the chosen period
+    const givenInPeriod = round2(entries.filter(e => e.entry_type === 'given').reduce((s, e) => s + Number(e.amount), 0));
+    const refundInPeriod = round2(entries.filter(e => e.entry_type === 'refund').reduce((s, e) => s + Number(e.amount), 0));
+
+    const sections = [{
+        title: farmerId ? 'এই কৃষকের অগ্রিমের অবস্থা' : 'কৃষকভিত্তিক অগ্রিম বাকি (বেশি বাকি আগে)',
+        columns: [
+            { key: 'name', label: 'কৃষক', type: 'text' },
+            { key: 'village', label: 'গ্রাম', type: 'text' },
+            { key: 'total_given', label: 'মোট দেওয়া', type: 'money' },
+            { key: 'total_refunded', label: 'ফেরত', type: 'money' },
+            { key: 'total_adjusted', label: 'ধানের দামে কাটা', type: 'money' },
+            { key: 'balance', label: 'বাকি', type: 'money' }
+        ],
+        rows: shownRows,
+        footer: {
+            name: 'মোট', village: '',
+            total_given: sumShown('total_given'), total_refunded: sumShown('total_refunded'),
+            total_adjusted: sumShown('total_adjusted'), balance: sumShown('balance')
+        }
+    }];
+
+    if (entries.length) {
+        sections.push({
+            title: 'এই সময়ের অগ্রিম লেনদেন (নতুন আগে)',
+            columns: [
+                { key: 'entry_date', label: 'তারিখ', type: 'date' },
+                { key: 'name', label: 'কৃষক', type: 'text' },
+                { key: 'kind', label: 'ধরন', type: 'text' },
+                { key: 'method', label: 'মাধ্যম', type: 'text' },
+                { key: 'amount', label: 'টাকা', type: 'money' },
+                { key: 'remarks', label: 'মন্তব্য', type: 'text' }
+            ],
+            rows: entries.map(e => ({
+                entry_date: e.entry_date,
+                name: e.farmers?.name || 'Unknown',
+                kind: e.entry_type === 'given' ? 'অগ্রিম দেওয়া' : 'ফেরত পেয়েছি',
+                method: METHOD_LABEL[e.payment_method] || e.payment_method || '',
+                amount: Number(e.amount),
+                remarks: e.remarks || ''
+            }))
+        });
+    }
+
+    return {
+        summary: [
+            { label: 'মোট অগ্রিম বাকি (এখন)', value: sum('balance'), type: 'money' },
+            { label: farmerId ? 'অগ্রিম বাকি আছে' : 'কতজনের কাছে বাকি', value: holding.length, type: 'int' },
+            { label: 'এই সময়ে অগ্রিম দেওয়া', value: givenInPeriod, type: 'money' },
+            { label: 'এই সময়ে ফেরত পেয়েছি', value: refundInPeriod, type: 'money' },
+            { label: 'সব সময়ে মোট দেওয়া', value: sum('total_given'), type: 'money' }
+        ],
+        sections,
+        note: 'বাকি = মোট দেওয়া − ফেরত − ধানের দামে কাটা। সময় বদলালে শুধু "এই সময়ে" কার্ড আর লেনদেনের তালিকা বদলায়; কৃষকভিত্তিক বাকি সবসময় বর্তমান অবস্থা দেখায়।'
+    };
+}
+
+// ---- end of file ----
