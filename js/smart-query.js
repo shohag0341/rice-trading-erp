@@ -3,7 +3,8 @@ import { initLayout } from './layout.js';
 import {
     PERIODS, periodRange,
     queryPurchasesTotal, querySalesTotal, queryVarietyStock, queryFarmerPurchases,
-    queryExpenses, queryCapitalPosition, queryInvoiceProfit, queryBestVariety, queryDues, queryAdvances
+    queryExpenses, queryCapitalPosition, queryInvoiceProfit, queryBestVariety, queryDues, queryAdvances,
+    queryStockAge, queryOldStock, queryMonthCompare
 } from './services/smart-query-service.js';
 import { getAllPaddyVarietiesIncludingInactive, getFarmersForDropdown } from './services/purchase-service.js';
 import { makeSearchable } from './components/searchable-select.js';
@@ -82,6 +83,30 @@ const QUERIES = [
         run: (v) => queryVarietyStock({ varietyId: v.variety || null })
     },
     {
+        id: 'stock_age', group: 'স্টক', icon: 'fa-hourglass-half',
+        title: 'স্টকের বয়স', hint: 'কোন জাতের স্টক কত দিনের পুরনো (০–১৫, ১৬–৩০, ৩১–৬০, ৬১+ দিন)',
+        keywords: 'স্টক বয়স পুরনো stock age old দিন মজুদ জাত',
+        params: ['variety'], defaults: { variety: '' },
+        heading: () => 'স্টকের বয়স',
+        run: (v) => queryStockAge({ varietyId: v.variety || null })
+    },
+    {
+        id: 'slow_stock', group: 'স্টক', icon: 'fa-box-archive',
+        title: 'ধীরে চলা স্টক', hint: 'যে ধান অনেক দিন ধরে গুদামে পড়ে আছে আর তাতে কত টাকা আটকে',
+        keywords: 'ধীরে চলা পুরনো স্টক আটকে slow old stock dead মজুদ পড়ে',
+        params: ['days'], defaults: { days: '30' },
+        heading: (v) => `ধীরে চলা স্টক — ${v.days} দিনের বেশি পুরনো`,
+        run: (v) => queryOldStock({ days: v.days })
+    },
+    {
+        id: 'month_compare', group: 'তুলনা', icon: 'fa-chart-line',
+        title: 'এই মাস বনাম গত মাস', hint: 'ক্রয়, বিক্রয়, লাভ আর খরচের পাশাপাশি তুলনা',
+        keywords: 'তুলনা মাস গত মাস compare month বেশি কম পরিবর্তন',
+        params: [], defaults: {},
+        heading: () => 'এই মাস বনাম গত মাস',
+        run: () => queryMonthCompare()
+    },
+    {
         id: 'capital', group: 'টাকাপয়সা', icon: 'fa-sack-dollar',
         title: 'বর্তমান মূলধনের অবস্থা', hint: 'নগদ + স্টক + পাওনা + অগ্রিম − দেনা',
         keywords: 'মূলধন capital নগদ cash পুঁজি সম্পদ net worth',
@@ -115,7 +140,7 @@ const QUERIES = [
     }
 ];
 
-const GROUP_ORDER = ['ক্রয়', 'বিক্রয় ও লাভ', 'স্টক', 'টাকাপয়সা'];
+const GROUP_ORDER = ['ক্রয়', 'বিক্রয় ও লাভ', 'স্টক', 'টাকাপয়সা', 'তুলনা'];
 
 // ---------- Question list ----------
 const listEl = document.getElementById('sqList');
@@ -196,6 +221,11 @@ async function buildControls() {
                 <div class="sq-control"><label for="sqPeriod">সময়</label>
                     <select id="sqPeriod">${PERIODS.map(x => `<option value="${x.key}" ${values.period === x.key ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select>
                 </div>`);
+        } else if (p === 'days') {
+            parts.push(`
+                <div class="sq-control"><label for="sqDays">কত দিনের বেশি পুরনো</label>
+                    <select id="sqDays">${['15', '30', '45', '60', '90'].map(d => `<option value="${d}" ${values.days === d ? 'selected' : ''}>${d} দিন</option>`).join('')}</select>
+                </div>`);
         } else if (p === 'variety') {
             let options = '';
             try {
@@ -232,6 +262,7 @@ async function buildControls() {
         });
     };
     bind('sqPeriod', 'period');
+    bind('sqDays', 'days');
     bind('sqVariety', 'variety');
     bind('sqFarmer', 'farmer');
 
@@ -270,6 +301,8 @@ async function run() {
 
 // ---------- Drawing a result ----------
 function cell(type, value) {
+    if (value && typeof value === 'object' && 'type' in value) return cell(value.type, value.value);
+    if (value === null && type === 'percent') return '-';
     if (value === null || value === undefined || value === '') return type === 'text' ? '-' : '';
     switch (type) {
         case 'money': {
