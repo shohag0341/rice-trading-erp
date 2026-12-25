@@ -3,7 +3,7 @@ import { initLayout } from './layout.js';
 import {
     PERIODS, periodRange,
     queryPurchasesTotal, querySalesTotal, queryVarietyStock, queryFarmerPurchases,
-    queryExpenses, queryCapitalPosition, queryInvoiceProfit, queryBestVariety, queryDues
+    queryExpenses, queryCapitalPosition, queryInvoiceProfit, queryBestVariety, queryDues, queryAdvances
 } from './services/smart-query-service.js';
 import { getAllPaddyVarietiesIncludingInactive, getFarmersForDropdown } from './services/purchase-service.js';
 import { makeSearchable } from './components/searchable-select.js';
@@ -96,6 +96,14 @@ const QUERIES = [
         params: ['period'], defaults: { period: 'last7' },
         heading: (v) => `খরচ — ${periodLabel(v.period)}`,
         run: (v) => queryExpenses({ ...periodRange(v.period), periodKey: v.period })
+    },
+    {
+        id: 'advances', group: 'টাকাপয়সা', icon: 'fa-hand-holding-dollar',
+        title: 'কৃষককে অগ্রিম দেওয়া টাকার হিসাব', hint: 'কার কাছে কত অগ্রিম বাকি, কত দেওয়া হলো, কত ফেরত এলো',
+        keywords: 'অগ্রিম আগাম advance কৃষক farmer দেওয়া ফেরত বাকি টাকা',
+        params: ['period', 'farmer'], defaults: { period: 'month', farmer: '' },
+        heading: (v) => `কৃষকের অগ্রিম — ${periodLabel(v.period)}`,
+        run: (v) => queryAdvances({ ...periodRange(v.period), farmerId: v.farmer || null, periodKey: v.period })
     },
     {
         id: 'dues', group: 'টাকাপয়সা', icon: 'fa-scale-balanced',
@@ -310,3 +318,5 @@ renderList();
 // smart-query.html?q=capital opens that question straight away
 const startId = new URLSearchParams(window.location.search).get('q');
 if (startId && QUERIES.some(q => q.id === startId)) openQuery(startId);
+
+// ---- end of file ----
