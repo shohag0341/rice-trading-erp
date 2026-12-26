@@ -109,22 +109,29 @@ const REPORT_TITLES = {
     costanalysis: 'Cost Analysis — খরচ বিশ্লেষণ'
 };
 
-const fillPrintHeader = installPrintHeader(() => {
-    const lines = [currentStartDate === currentEndDate
+const printer = installPrintHeader(() => {
+    const title = REPORT_TITLES[currentReportType] || 'Report';
+    const sameDay = currentStartDate === currentEndDate;
+    const lines = [sameDay
         ? `তারিখ: ${formatDate(currentStartDate)}`
         : `সময়: ${formatDate(currentStartDate)} থেকে ${formatDate(currentEndDate)}`];
 
+    // Suggested PDF file name, e.g. "Purchase Report - Katari - 01-12-26 to 25-12-26"
+    const nameParts = [title.split(' — ')[0]];
+
     if (currentReportType === 'purchase' || currentReportType === 'sales') {
         const select = document.getElementById('varietyFilter');
-        lines.push(`জাত: ${currentVarietyId ? select.options[select.selectedIndex].text : 'সব জাত'}`);
+        const varietyName = currentVarietyId ? select.options[select.selectedIndex].text : '';
+        lines.push(`জাত: ${varietyName || 'সব জাত'}`);
+        if (varietyName) nameParts.push(varietyName);
     }
-    return { title: REPORT_TITLES[currentReportType] || 'Report', lines };
+    nameParts.push(sameDay ? formatDate(currentStartDate) : `${formatDate(currentStartDate)} to ${formatDate(currentEndDate)}`);
+
+    return { title, lines, fileName: nameParts.join(' - ') };
 });
 
-printBtn.addEventListener('click', () => {
-    fillPrintHeader();
-    window.print();
-});
+printBtn.addEventListener('click', () => printer.print());
+document.getElementById('pdfBtn')?.addEventListener('click', () => printer.print({ pdfHint: true }));
 
 
 
@@ -377,6 +384,8 @@ async function renderExpenseReport() {
         </div>
     `;
 }
+
+
 
 // ---------- Owner's Drawings Report ----------
 async function renderOwnersDrawingReport() {
