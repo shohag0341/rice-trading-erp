@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="css/dashboard.css">
 <link rel="stylesheet" href="css/reports.css">
 <link rel="stylesheet" href="css/searchable-select.css">
+<link rel="stylesheet" href="css/print.css">
 <style>
     .sq-search { position: relative; margin-bottom: 18px; }
     .sq-search i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--text-secondary); }
@@ -29,6 +30,14 @@
     .sq-panel-title { font-size: 17px; font-weight: 800; color: var(--text-primary); }
     .sq-panel-range { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
     .sq-close { background: none; border: none; font-size: 18px; color: var(--text-secondary); cursor: pointer; padding: 4px 6px; }
+    .sq-panel-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+    .sq-act { padding: 6px 10px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-primary); color: var(--text-primary); font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; }
+
+    @media print {
+        /* on paper only the answer is shown; the heading block comes from the print header */
+        .sq-search, #sqList, .sq-controls, .sq-panel-head, #sqBootError { display: none !important; }
+        .sq-panel { border: none !important; padding: 0 !important; margin: 0 !important; background: none !important; }
+    }
 
     .sq-controls { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
     .sq-control { display: flex; flex-direction: column; gap: 5px; min-width: 150px; flex: 1; }
@@ -75,7 +84,11 @@
                         <div class="sq-panel-title" id="sqPanelTitle"></div>
                         <div class="sq-panel-range" id="sqPanelRange"></div>
                     </div>
-                    <button type="button" class="sq-close" id="sqClose" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+                    <div class="sq-panel-actions">
+                        <button type="button" class="sq-act" id="sqPrint"><i class="fa-solid fa-print"></i> Print</button>
+                        <button type="button" class="sq-act" id="sqPdf"><i class="fa-solid fa-file-pdf"></i> PDF</button>
+                        <button type="button" class="sq-close" id="sqClose" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
                 </div>
                 <div class="sq-controls" id="sqControls"></div>
                 <div id="sqResult"></div>
