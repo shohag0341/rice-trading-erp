@@ -5,6 +5,7 @@ import {
 } from './services/buyer-service.js';
 import { confirmAction } from './components/confirm-modal.js';
 import { formatDate } from './utils/date-format.js';
+import { installPrintHeader } from './components/print-header.js';
 
 await initLayout('buyers');
 
@@ -14,6 +15,21 @@ const buyerId = urlParams.get('id');
 if (!buyerId) {
     window.location.href = 'buyers.html';
 }
+
+let currentBuyer = null; // filled when the profile loads (used for the printed heading)
+
+// ---------- Printing: the buyer's statement (খাতা) with business heading ----------
+const printer = installPrintHeader(() => {
+    const b = currentBuyer || {};
+    return {
+        title: 'Buyer Statement — ক্রেতার হিসাব',
+        lines: [`ক্রেতা: ${b.name || '-'}`, ...(b.phone ? [`ফোন: ${b.phone}`] : [])],
+        fileName: `Buyer Statement - ${b.name || 'buyer'}`
+    };
+}, { signatures: ['প্রস্তুতকারী', 'ক্রেতার স্বাক্ষর', 'মালিক'] });
+
+document.getElementById('printBtn')?.addEventListener('click', () => printer.print());
+document.getElementById('pdfBtn')?.addEventListener('click', () => printer.print({ pdfHint: true }));
 
 const fmt = (num) => new Intl.NumberFormat('en-BD', { maximumFractionDigits: 2 }).format(num || 0);
 // Maund quantities show up to 3 decimals (1 KG = 0.025 Maund, so 3 decimals is always exact: 445 KG = 11.125 Maund)
@@ -47,6 +63,7 @@ async function loadProfile() {
             getBuyerPaymentsList(buyerId)
         ]);
 
+        currentBuyer = buyer;
         renderHeader(buyer);
         renderBalanceCards(totals);
         renderSalesHistory(history);
