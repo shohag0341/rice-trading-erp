@@ -15,6 +15,7 @@ import {
 
 
 import { getCurrentProfile } from './layout.js';
+import { installPrintHeader } from './components/print-header.js';
 
 await initLayout('farmers');
 
@@ -25,6 +26,8 @@ const farmerId = urlParams.get('id');
 if (!farmerId) {
     window.location.href = 'farmers.html';
 }
+
+let currentFarmer = null; // filled when the profile loads (used for the printed heading)
 
 const fmt = (num) => new Intl.NumberFormat('en-BD', { maximumFractionDigits: 2 }).format(num || 0);
 // Maund quantities show up to 3 decimals (1 KG = 0.025 Maund, so 3 decimals is always exact: 445 KG = 11.125 Maund)
@@ -39,6 +42,19 @@ function showToast(message, type = 'success') {
     container.appendChild(toast);
     setTimeout(() => toast.remove(), 3500);
 }
+
+// ---------- Printing: the farmer's statement (খাতা) with business heading ----------
+const printer = installPrintHeader(() => {
+    const f = currentFarmer || {};
+    return {
+        title: 'Farmer Statement — কৃষকের হিসাব',
+        lines: [`কৃষক: ${f.name || '-'}`, `গ্রাম: ${f.village || '-'}`, ...(f.phone ? [`ফোন: ${f.phone}`] : [])],
+        fileName: `Farmer Statement - ${f.name || 'farmer'}`
+    };
+}, { signatures: ['প্রস্তুতকারী', 'কৃষকের স্বাক্ষর', 'মালিক'] });
+
+document.getElementById('printBtn')?.addEventListener('click', () => printer.print());
+document.getElementById('pdfBtn')?.addEventListener('click', () => printer.print({ pdfHint: true }));
 
 // Escapes user-typed text before it is placed inside innerHTML
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -61,6 +77,7 @@ async function loadProfile() {
         ]);
 
         purchaseHistory = history;
+        currentFarmer = farmer;
         renderHeader(farmer);
         renderBalanceCards(totals);
         renderPurchaseHistory(history);
