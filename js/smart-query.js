@@ -9,6 +9,7 @@ import {
 import { getAllPaddyVarietiesIncludingInactive, getFarmersForDropdown } from './services/purchase-service.js';
 import { makeSearchable } from './components/searchable-select.js';
 import { formatDate } from './utils/date-format.js';
+import { installPrintHeader } from './components/print-header.js';
 
 await initLayout('smart-query');
 
@@ -344,6 +345,34 @@ function renderResult(res) {
     if (res.note) html += `<div class="sq-note"><i class="fa-solid fa-circle-info"></i> ${esc(res.note)}</div>`;
     return html;
 }
+
+// ---------- Printing: heading with business name, question, filters and date ----------
+const printer = installPrintHeader(() => {
+    const title = currentQuery ? currentQuery.heading(values) : 'Smart Query';
+    const lines = [];
+
+    if (currentQuery) {
+        if (values.period) {
+            const r = periodRange(values.period);
+            lines.push(values.period === 'all' ? 'সময়: সব সময়'
+                : r.start === r.end ? `তারিখ: ${formatDate(r.start)}`
+                : `সময়: ${formatDate(r.start)} থেকে ${formatDate(r.end)}`);
+        } else {
+            lines.push('এই মুহূর্তের হিসাব');
+        }
+        const pick = (id, label, allText) => {
+            const el = document.getElementById(id);
+            if (el) lines.push(`${label}: ${el.value ? el.options[el.selectedIndex].text : allText}`);
+        };
+        pick('sqVariety', 'জাত', 'সব জাত');
+        pick('sqFarmer', 'কৃষক', 'সব কৃষক');
+        if (values.days) lines.push(`${values.days} দিনের বেশি পুরনো`);
+    }
+    return { title: `Smart Query — ${title}`, lines, fileName: `Smart Query - ${title}` };
+});
+
+document.getElementById('sqPrint')?.addEventListener('click', () => printer.print());
+document.getElementById('sqPdf')?.addEventListener('click', () => printer.print({ pdfHint: true }));
 
 // ---------- Start ----------
 renderList();
