@@ -16,6 +16,8 @@
 
     /* Hide the app chrome */
     .sidebar, .sidebar-overlay, .top-header, .report-filters, .btn-print, .toast-container { display: none !important; }
+    /* buttons, edit/delete icons, pop-ups and 'back' links are of no use on paper */
+    button, .icon-btn, .modal-overlay, .back-link, .no-print { display: none !important; }
 
     /* Remove the full-screen heights - they were pushing a blank second page */
     .app-shell, .main-content, .page-content {
